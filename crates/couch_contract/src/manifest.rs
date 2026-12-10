@@ -205,6 +205,48 @@ impl Package {
     }
 }
 
+/// Find the package that contains a running executable: the directory holding
+/// `manifest.toml`, searched in the executable's own folder and its parent (packages put
+/// binaries in `bin/`). The path is not canonicalised, so Windows paths stay in their
+/// ordinary form.
+pub fn find_package_root(exe: &Path) -> Option<PathBuf> {
+    let exe_dir = exe.parent()?;
+    [Some(exe_dir), exe_dir.parent()]
+        .into_iter()
+        .flatten()
+        .find(|d| d.join(MANIFEST_FILE).is_file())
+        .map(Path::to_path_buf)
+}
+
+impl Package {
+    /// Whether `exe` is this package's entrypoint for the current platform (compared by
+    /// path components, so `bin/game.exe` matches `<root>\\bin\\game.exe`).
+    pub fn is_entrypoint(&self, exe: &Path) -> bool {
+        let Some(expected) = self.executable() else { return false };
+        let norm = |p: &Path| -> Vec<String> {
+            p.components()
+                .filter(|c| !matches!(c, std::path::Component::CurDir))
+                .map(|c| {
+                    let s = c.as_os_str().to_string_lossy().to_string();
+                    if cfg!(windows) { s.to_ascii_lowercase() } else { s }
+                })
+                .collect()
+        };
+        norm(&expected) == norm(exe)
+    }
+
+    /// Paths referenced by the manifest that must exist in the package.
+    pub fn missing_files(&self) -> Vec<String> {
+        let m = &self.manifest;
+        [m.entrypoint_for_current_platform(), m.media.hero.as_deref(), m.media.icon.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|rel| !self.resolve(rel).is_file())
+            .map(str::to_string)
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,5 +326,27 @@ target_fps = 60
         std::fs::write(dir.path().join(MANIFEST_FILE), EXAMPLE).unwrap();
         let pkg = Package::load(dir.path()).unwrap();
         assert!(pkg.executable().unwrap().starts_with(dir.path()));
+    }
+
+    #[test]
+    fn finds_package_from_exe_in_bin_or_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("pkg");
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        std::fs::write(root.join(MANIFEST_FILE), EXAMPLE).unwrap();
+        let exe = root.join("bin").join("spacewar");
+        std::fs::write(&exe, b"").unwrap();
+        assert_eq!(find_package_root(&exe), Some(root.clone()));
+        assert_eq!(find_package_root(&root.join("spacewar")), Some(root.clone()));
+        assert_eq!(find_package_root(&dir.path().join("elsewhere").join("x")), None);
+
+        let pkg = Package::load(&root).unwrap();
+        let native = if cfg!(windows) { root.join("bin").join("spacewar.exe") } else { exe.clone() };
+        assert!(pkg.is_entrypoint(&native));
+        assert!(!pkg.is_entrypoint(&root.join("bin").join("other")));
+        // The entrypoint exists only on the current platform's side; media are missing.
+        let missing = pkg.missing_files();
+        assert!(missing.contains(&"metadata/cover_hero.png".to_string()));
+        assert_eq!(missing.iter().any(|m| m.starts_with("bin/")), cfg!(windows));
     }
 }

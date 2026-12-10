@@ -22,6 +22,32 @@ use crate::ui::theme;
 
 const HOLD_TO_TOGGLE_SECS: f32 = 1.5;
 
+static PANIC_LOG_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Install a panic hook that also appends the panic to `<logs>/panic.log`, so a crash on
+/// the TV leaves a trace even when no console is visible. Idempotent.
+pub fn install_panic_hook() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if let Some(dir) = PANIC_LOG_DIR.get() {
+                let _ = fs::create_dir_all(dir);
+                if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("panic.log")) {
+                    let bt = std::backtrace::Backtrace::force_capture();
+                    let _ = writeln!(f, "{info}\n{bt}\n");
+                }
+            }
+            previous(info);
+        }));
+    });
+}
+
+/// Where [`install_panic_hook`] writes, once the session's directories are known.
+pub fn set_panic_log_dir(dir: &std::path::Path) {
+    let _ = PANIC_LOG_DIR.set(dir.to_path_buf());
+}
+
 #[derive(Resource, Default)]
 pub struct DiagnosticsVisible(pub bool);
 
@@ -61,6 +87,20 @@ impl Plugin for DiagnosticsPlugin {
         log.line(&format!("launched by launcher: {}", session.launched_by_launcher()));
         log.line(&format!("comfort file: {}", session.comfort_path.display()));
         log.line(&format!("save dir: {}", session.save_dir.display()));
+        if let Some(pkg) = app.world().get_resource::<crate::package::PackageContext>() {
+            match &pkg.package {
+                Some(p) => log.line(&format!(
+                    "package: {} {} at {}",
+                    p.manifest.package.id,
+                    p.manifest.package.version,
+                    p.root.display()
+                )),
+                None => log.line("package: none (development run)"),
+            }
+            if let Some(root) = &pkg.asset_root {
+                log.line(&format!("asset root: {}", root.display()));
+            }
+        }
         for w in &session.warnings {
             warn!("{w}");
             log.line(&format!("WARNING: {w}"));

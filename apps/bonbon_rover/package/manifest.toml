@@ -1,0 +1,21 @@
+# Bonbon Rover — package manifest (field reference: docs/MANIFEST.md)
+[package]
+id = "org.couchbonbon.bonbon_rover"
+version = "0.1.0"
+name = "Bonbon Rover"
+synopsis = "Drive a chunky little rover around the arena and scoop up glowing bonbons. Solo or with a friend on the couch."
+runtime_version_req = "^0.1"
+
+[entrypoint]
+windows = "bin/bonbon_rover.exe"
+linux = "bin/bonbon_rover"
+
+[media]
+hero = "metadata/hero.png"
+icon = "metadata/icon.png"
+
+[capabilities]
+players = { min = 1, max = 2 }
+supported_controllers = ["DualSense", "SwitchPro", "GenericGamepad"]
+save_namespace = "bonbon_rover"
+target_fps = 60

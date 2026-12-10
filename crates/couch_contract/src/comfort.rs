@@ -24,6 +24,7 @@ pub mod limits {
     pub const BLOOM_CEILING: (f32, f32) = (0.0, 1.0);
     pub const INNER_DEADZONE: (f32, f32) = (0.0, 0.5);
     pub const OUTER_DEADZONE: (f32, f32) = (0.5, 1.0);
+    pub const VOLUME: (f32, f32) = (0.0, 1.0);
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -40,6 +41,8 @@ pub struct ComfortSettings {
     pub night_dim: f32,
     /// Blue-light reduction strength (0 = off, 1 = strongest warm shift).
     pub blue_light: f32,
+    /// Master volume for the game and launcher (0 = mute). Added in Phase 2 (D-017).
+    pub volume: f32,
     pub flags: ComfortFlags,
     pub input: InputSettings,
     pub display: DisplaySettings,
@@ -110,6 +113,7 @@ impl Default for ComfortSettings {
             brightness_cap: 1.0,
             night_dim: 0.0,
             blue_light: 0.0,
+            volume: 0.8,
             flags: ComfortFlags::default(),
             input: InputSettings::default(),
             display: DisplaySettings::default(),
@@ -156,6 +160,7 @@ impl ComfortSettings {
         self.brightness_cap = clamp(self.brightness_cap, BRIGHTNESS_CAP, d.brightness_cap);
         self.night_dim = clamp(self.night_dim, NIGHT_DIM, d.night_dim);
         self.blue_light = clamp(self.blue_light, BLUE_LIGHT, d.blue_light);
+        self.volume = clamp(self.volume, VOLUME, d.volume);
         self.flags.bloom_ceiling = clamp(self.flags.bloom_ceiling, BLOOM_CEILING, d.flags.bloom_ceiling);
         self.input.inner_deadzone = clamp(self.input.inner_deadzone, INNER_DEADZONE, d.input.inner_deadzone);
         self.input.outer_deadzone = clamp(self.input.outer_deadzone, OUTER_DEADZONE, d.input.outer_deadzone);
@@ -220,7 +225,9 @@ fn corrupt_backup_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), ContractError> {
+/// Write `bytes` to `path` via a temporary file and rename, so readers never see a
+/// half-written file. Creates the parent directory.
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), ContractError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| ContractError::io(parent, e))?;
     }
@@ -245,6 +252,24 @@ mod tests {
         let s = ComfortSettings::default();
         let back = ComfortSettings::from_toml_str(&s.to_toml_string()).unwrap();
         assert_eq!(s, back);
+    }
+
+    #[test]
+    fn unknown_keys_are_tolerated() {
+        // A newer runtime may add fields; older binaries must not treat the file as corrupt.
+        let s = ComfortSettings::from_toml_str(
+            "gamma = 1.1\nfuture_knob = 3\n[flags]\nfuture_flag = true\n[future_section]\nx = 1\n",
+        )
+        .unwrap();
+        assert_eq!(s.gamma, 1.1);
+    }
+
+    #[test]
+    fn files_without_volume_get_the_default() {
+        let s = ComfortSettings::from_toml_str("gamma = 1.0\n").unwrap();
+        assert_eq!(s.volume, 0.8);
+        let loud = ComfortSettings::from_toml_str("volume = 7.0\n").unwrap();
+        assert_eq!(loud.volume, 1.0);
     }
 
     #[test]

@@ -16,7 +16,7 @@ pub use comfort::{
 };
 pub use error::ContractError;
 pub use launch::LaunchContext;
-pub use manifest::{Manifest, Package};
+pub use manifest::{Manifest, Package, find_package_root};
 pub use paths::CouchPaths;
 
 /// Version of this contract. Bump the minor version (while 0.x) on any breaking change

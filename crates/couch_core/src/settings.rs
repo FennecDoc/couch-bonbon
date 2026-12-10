@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use couch_contract::{ComfortSettings, CouchPaths, LaunchContext};
 
+use crate::package::{self, PackageContext};
+
 /// How this process was started and where it must keep its files.
 #[derive(Resource, Clone, Debug)]
 pub struct CouchSession {
@@ -13,6 +15,8 @@ pub struct CouchSession {
     pub comfort_path: PathBuf,
     /// Where this game must store saves, logs and keymaps.
     pub save_dir: PathBuf,
+    /// Save namespace in effect (manifest's when running from a package).
+    pub save_namespace: String,
     pub logs_dir: PathBuf,
     /// `--windowed` / `COUCH_WINDOWED=1`: run in a desktop window (development).
     pub windowed: bool,
@@ -37,9 +41,10 @@ pub struct Comfort {
 pub struct Boot {
     pub session: CouchSession,
     pub comfort: ComfortSettings,
+    pub package: PackageContext,
 }
 
-pub(crate) fn boot(save_namespace: &str) -> Boot {
+pub(crate) fn boot(compiled_namespace: &str) -> Boot {
     let mut warnings = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let windowed = args.iter().any(|a| a == "--windowed")
@@ -58,9 +63,14 @@ pub(crate) fn boot(save_namespace: &str) -> Boot {
         CouchPaths::portable(&PathBuf::from("couch_bonbon_data"))
     });
 
+    let exe = std::env::current_exe().ok();
+    let resolved = package::resolve(launch.as_ref(), exe.as_deref(), compiled_namespace);
+    warnings.extend(resolved.warnings);
+    let save_namespace = resolved.namespace;
+
     let (comfort_path, save_dir) = match &launch {
         Some(l) => (l.comfort_path.clone(), l.save_dir.clone()),
-        None => (paths.comfort_file(), paths.save_dir(save_namespace)),
+        None => (paths.comfort_file(), paths.save_dir(&save_namespace)),
     };
     let logs_dir = save_dir.join("logs");
 
@@ -71,8 +81,9 @@ pub(crate) fn boot(save_namespace: &str) -> Boot {
     }
 
     Boot {
-        session: CouchSession { launch, comfort_path, save_dir, logs_dir, windowed, warnings },
+        session: CouchSession { launch, comfort_path, save_dir, save_namespace, logs_dir, windowed, warnings },
         comfort: outcome.settings,
+        package: PackageContext { package: resolved.package, asset_root: resolved.asset_root },
     }
 }
 

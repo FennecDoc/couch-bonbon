@@ -25,21 +25,30 @@ jobs:
       - run: cargo test --workspace
 
   windows:
-    name: Windows — release build
+    name: Windows — tests, release build, package self-check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p couch_contract
+      # Contract + runtime logic, including the headless gamepad / join-screen tests (no GPU needed).
+      - run: cargo test -p couch_contract -p couch_core -p bonbon_rover
       - run: cargo build --release -p comfort_lab -p couch_launcher
+      - name: Package Bonbon Rover
+        run: cargo xtask package bonbon_rover
+      - name: Self-check the packaged game (no window, no GPU)
+        run: cargo xtask self-check dist/packages/bonbon_rover
       - name: Collect binaries
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/comfort_lab.exe dist/
-          Copy-Item target/release/couch_launcher.exe dist/
+          New-Item -ItemType Directory -Force dist/comfort_lab | Out-Null
+          Copy-Item target/release/comfort_lab.exe dist/comfort_lab/
+          Copy-Item target/release/couch_launcher.exe dist/comfort_lab/
       - uses: actions/upload-artifact@v4
         with:
           name: couch-bonbon-windows-x64
-          path: dist/
+          path: dist/comfort_lab/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bonbon-rover-windows-x64
+          path: dist/packages/bonbon_rover/

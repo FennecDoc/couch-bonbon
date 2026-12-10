@@ -18,24 +18,33 @@
 
 use bevy::{app::PluginGroupBuilder, post_process::bloom::Bloom, prelude::*};
 
+pub mod assets;
 pub mod comfort_pass;
 pub mod diagnostics;
 pub mod display;
 pub mod glyphs;
 pub mod input;
 pub mod menu;
+pub mod package;
+pub mod saves;
+pub mod self_check;
 pub mod settings;
 pub mod ui;
 
 pub use couch_contract;
 pub use input::{ControllerFamily, CouchAction, CouchInput};
 pub use menu::{CouchPaused, MenuBlocked};
+pub use package::PackageContext;
+pub use saves::SaveStore;
 pub use settings::{Comfort, CouchSession};
 
 pub mod prelude {
+    pub use crate::assets::{AssetStatus, assets_ready};
     pub use crate::glyphs::ButtonGlyph;
     pub use crate::input::{ControllerFamily, CouchAction, CouchInput};
     pub use crate::menu::{CouchPaused, MenuBlocked};
+    pub use crate::package::PackageContext;
+    pub use crate::saves::{Loaded, SaveStore};
     pub use crate::settings::{Comfort, CouchSession};
     pub use crate::ui::{
         Activate, Adjust, Adjustable, CouchFonts, DefaultFocus, FocusOrder, Focusable, ModalScope, theme,
@@ -49,11 +58,19 @@ pub struct CouchAppConfig {
     pub title: String,
     /// Save namespace used when the game runs standalone (the launcher provides one otherwise).
     pub save_namespace: String,
+    /// Asset paths the game needs; preloaded at startup and verified by `--self-check`.
+    pub required_assets: Vec<String>,
 }
 
 impl CouchAppConfig {
     pub fn new(title: impl Into<String>, save_namespace: impl Into<String>) -> Self {
-        Self { title: title.into(), save_namespace: save_namespace.into() }
+        Self { title: title.into(), save_namespace: save_namespace.into(), required_assets: Vec::new() }
+    }
+
+    /// Declare the assets this game loads (paths relative to its `assets/` folder).
+    pub fn with_assets(mut self, paths: &[&str]) -> Self {
+        self.required_assets.extend(paths.iter().map(|p| p.to_string()));
+        self
     }
 }
 
@@ -65,21 +82,37 @@ pub enum CouchSystems {
 }
 
 /// Build an `App` with `DefaultPlugins` configured for the TV and [`CouchCorePlugin`] added.
+///
+/// `--self-check` runs [`self_check::run`] instead (no window, no GPU) and exits.
 pub fn couch_app(config: CouchAppConfig) -> App {
+    diagnostics::install_panic_hook();
     let boot = settings::boot(&config.save_namespace);
+    diagnostics::set_panic_log_dir(&boot.session.logs_dir);
+    if std::env::args().any(|a| a == "--self-check") {
+        std::process::exit(self_check::run(&config, &boot));
+    }
     let mut app = App::new();
     app.add_plugins(couch_default_plugins(&config.title, &boot));
-    app.insert_resource(boot.session).insert_resource(Comfort { settings: boot.comfort });
+    app.insert_resource(saves::SaveStore::new(&boot.session.save_dir))
+        .insert_resource(assets::RequiredAssets(config.required_assets))
+        .insert_resource(boot.package)
+        .insert_resource(boot.session)
+        .insert_resource(Comfort { settings: boot.comfort });
     app.add_plugins(CouchCorePlugin { title: config.title });
     app
 }
 
 /// `DefaultPlugins` with the primary window configured from the session and comfort settings.
 pub fn couch_default_plugins(title: &str, boot: &settings::Boot) -> PluginGroupBuilder {
-    DefaultPlugins.set(WindowPlugin {
+    let plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: Some(display::initial_window(title, &boot.session, &boot.comfort)),
         ..default()
-    })
+    });
+    match &boot.package.asset_root {
+        // Absolute: Bevy joins it onto its base path, which an absolute path replaces.
+        Some(root) => plugins.set(AssetPlugin { file_path: root.to_string_lossy().into_owned(), ..default() }),
+        None => plugins,
+    }
 }
 
 /// The runtime plugin. Prefer [`couch_app`], which also configures the window and loads settings.
@@ -91,7 +124,10 @@ impl Plugin for CouchCorePlugin {
     fn build(&self, app: &mut App) {
         if !app.world().contains_resource::<CouchSession>() {
             let boot = settings::boot("default");
-            app.insert_resource(boot.session).insert_resource(Comfort { settings: boot.comfort });
+            app.insert_resource(saves::SaveStore::new(&boot.session.save_dir))
+                .insert_resource(boot.package)
+                .insert_resource(boot.session)
+                .insert_resource(Comfort { settings: boot.comfort });
         }
         ui::install_fonts(app);
         app.add_plugins(input::CouchInputPlugin)
@@ -102,6 +138,7 @@ impl Plugin for CouchCorePlugin {
                 ui::UiKitPlugin,
                 menu::MenuPlugin,
                 diagnostics::DiagnosticsPlugin { title: self.title.clone() },
+                assets::AssetPreloadPlugin,
             ))
             .add_systems(Startup, glyphs::create_glyph_images)
             .add_systems(

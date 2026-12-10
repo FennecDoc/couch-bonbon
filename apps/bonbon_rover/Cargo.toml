@@ -1,0 +1,17 @@
+[package]
+name = "bonbon_rover"
+description = "Phase 2 game package: a low-poly arena game for 1–2 players built on couch_core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+bevy = { workspace = true, features = ["wav"] }
+couch_core.workspace = true
+serde.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

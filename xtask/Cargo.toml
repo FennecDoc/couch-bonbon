@@ -1,0 +1,15 @@
+[package]
+name = "xtask"
+description = "Build helpers: assemble game packages, self-check and smoke-test them (cargo xtask --help)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+couch_contract.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
