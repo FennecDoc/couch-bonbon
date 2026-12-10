@@ -11,8 +11,7 @@ Plan only — awaiting owner approval. Nothing built yet.
 Build side:
 - **Close a frozen game:** when a game stops drawing frames, holding **Select + Pause** (DualSense: Create + Options;
   Switch: − and +) on any controller for **3 seconds** closes it. The launcher comes back with a calm notice
-  ("You closed Comfort Lab with the controller." / "Couch Bonbon closed … because it stopped responding."), not the
-  crash notice. A game that is still running normally ignores the hold (its pause menu has Quit).
+  ("You closed Comfort Lab with the controller."), not the crash notice. A game that is still running normally ignores the hold (its pause menu has Quit).
 - Tested here: Comfort Lab gets a **Freeze test** menu item (like the Crash test) that freezes the game for good. End
   to end on Linux with a virtual screen; in Windows CI through `--check-launch` (no GPU, so the game freezes in check
   mode, before any window).
@@ -34,37 +33,41 @@ can't see it, and the launcher's window is in the background.
   focus check (read in `gilrs-core-0.6.8/src/platform/windows_wgi`), but Windows may not deliver controller readings
   to a window that isn't in front. This can't be checked without hardware, and the Phase 3 code already assumes
   input reaches both processes. So the plan does **not** rely on the launcher seeing the hold.
-- **Layer 1, in the game (primary):** `couch_core` starts a small **lifeline thread** in every game started by the
+- **In the game:** `couch_core` starts a small **lifeline thread** in every game started by the
   launcher. It has its own gilrs reader (separate from Bevy's), so it keeps running when the main thread is stuck,
   and the game window has focus, so Windows delivers input to it.
   - The game's main loop writes a heartbeat (a timestamp, one atomic store per frame, in `Last`).
   - When the heartbeat is older than **2 seconds** and Select + Pause are held together on one pad for 3 seconds,
     the lifeline thread ends the process at once with exit code **79** ("closed by the player").
+  - It never waits on anything the stuck thread might hold: it owns its own handle to the game's log file (opened
+    when it starts) and writes one line with a non-blocking attempt, skipped if it can't be written at once; it doesn't
+    use stdout, `tracing` or Bevy.
   - It ends the process with the operating system's immediate exit (`TerminateProcess` on Windows, `_exit` on
     Linux), in `couch_core::platform` (the one module allowed `unsafe`), so it can't hang on locks or graphics-driver
     shutdown code that the stuck thread holds.
   - A healthy game (heartbeat fresh) ignores the hold, so a long press can't throw away progress by accident.
-- **Layer 2, in the launcher (backup, best effort):** while a game runs, the launcher runs the same lifeline watcher
-  (own gilrs reader, independent of the launcher's 1-per-second redraw while waiting). If it sees the 3-second hold
-  and the game hasn't ended **2 seconds later** (layer 1 didn't work: the whole process is stuck, or a game without
-  `couch_core`), it kills the game and reports "stopped responding". Whether Windows gives the background launcher
-  any input is checked on the hardware test; if it doesn't, layer 1 still works.
+- **Launcher-side backup: not in Phase 5.** A watcher in the launcher could cover a game whose whole process is
+  stuck, but it can't tell a frozen game from a healthy one without a liveness signal from the game, and on Windows
+  it may get no controller input at all while in the background. It waits for the hardware test (logged in D-028);
+  if Windows does give the background launcher input, a later phase adds it with a heartbeat file from the game.
+- **Off switch:** `lifeline = false` under `[input]` in `comfort.toml` turns the lifeline thread off in every game,
+  so if anything about the second controller reader misbehaves on the laptops it can be ruled out at once.
 
 ### Changes this touches (said plainly)
 - `supervisor.rs`: today the waiting thread owns the game process and blocks in `wait()`, so nothing else can kill
   it. It changes to shared ownership: the thread checks for exit every 50 ms (`try_wait`), and a `kill()` call is
   added. Normal exits still go through the same channel and wake the launcher at once.
-- `handover.rs`: starts and stops the launcher's watcher with the game, and passes a kill request to the supervisor.
-  **The focus-return code (window focus request, minimise/restore fallback) is not changed**, so the hardware test
-  still checks it as built in Phase 3 (D-024). Input suspension is unchanged: the launcher's normal input stays off
-  while the game runs and still waits for one clean frame (nothing held) after the game ends, so the held buttons
-  don't act in the library.
+- `supervisor.rs` `kill()` is used in Phase 5 only by the checks, to end a test game that overran its time limit.
+- `handover.rs` gets only the new notice text for exit 79. **The focus-return code (window focus request,
+  minimise/restore fallback) is not changed**, so the hardware test still checks it as built in Phase 3 (D-024).
+  Input suspension is unchanged: the launcher's normal input stays off while the game runs and still waits for one
+  clean frame (nothing held) after the game ends, so the held buttons don't act in the library.
 - Exit code 79 is added to `couch_contract` next to 78 ("launch refused"). The contract becomes **0.1.1**: an
   addition only, compatible both ways (0.1.x launchers and games accept each other); an older launcher would show
   "exit code 79" as a failure, which is acceptable.
-- Notices: exit 79 → "You closed <game> with the controller." with **Back to library** / **Try again**; killed by
-  the launcher → "<game> stopped responding, so Couch Bonbon closed it." Both point to the game's log. Both count
-  as a failed run for the crash-loop guard, so a game that freezes every time still gets the guard's help.
+- Notice: exit 79 → "You closed <game> with the controller." with **Back to library** / **Try again**, pointing to
+  the game's log. It counts as a failed run for the crash-loop guard, so a game that freezes every time still gets
+  the guard's help.
 - The game's log gets one line from the lifeline thread before it exits ("closed by the player after N s without a
   frame") so a freeze report has something to read.
 
@@ -75,13 +78,19 @@ can't see it, and the launcher's window is in the background.
 - Comfort Lab gets **"Freeze test (stops the game)"** in its menu: the main thread stops for good. For tests,
   `comfort_lab --freeze-test` (all builds, Comfort Lab only, like `--crash-test`): with a screen it freezes after the
   first frame; in check mode it freezes before any window.
-- Simulated hold: Comfort Lab only, `--freeze-test=hold` also feeds the lifeline thread a simulated 3-second hold
-  (real gilrs is still read). `--freeze-test=stuck` additionally switches its own lifeline off, to test layer 2.
-- `--check-launch` gains two cases (Linux and Windows CI): `hold` → exit 79 and the calm notice text; `stuck` + a
-  simulated hold in the launcher's watcher → killed within 5 s and the "stopped responding" text.
+- Simulated hold: Comfort Lab only, `--freeze-test=hold` also feeds the lifeline thread a simulated 3-second hold.
+  The simulated source works even if gilrs can't start (no controllers or no input service on the CI runner).
+- `--check-launch` gains a case (Linux and Windows CI): `--freeze-test=hold` → exit 79 and the calm notice text.
+- **Every freeze test has a hard time limit:** the check kills the game after 20 s and fails with "the freeze test
+  did not close"; unit tests with a child process kill it after 10 s; the end-to-end run is wrapped in a timeout. A
+  broken lifeline must fail the job, not hang it.
 - End to end here with a virtual screen: launcher → Comfort Lab → Freeze test → simulated hold → back in the
   library with the notice; screenshot.
-- Hardware checklist: real hold with a DualSense and a Switch Pro on Windows; whether layer 2 sees input.
+- Hardware checklist: Freeze test, **wait 10 seconds or more** (so Windows has marked the window "Not Responding"),
+  then hold with a DualSense and with a Switch Pro. Also whether the launcher in the background receives controller
+  input at all (decides the launcher-side backup).
+- Not verified before hardware: the real controller path (the simulated hold skips gilrs) and two readers in one
+  process on Windows.
 
 ## 2. Firefly Meadow (2D example game)
 An original, calm 2D game for the TV, small on purpose (about the size of Comfort Lab plus game logic).
@@ -111,19 +120,22 @@ An original, calm 2D game for the TV, small on purpose (about the size of Comfor
    zip (about +83 MB unpacked) and a few more minutes of Windows CI. Or only as a separate `.couch` download.
 
 ## Risks
-- **Background controller input on Windows** (layer 2) may simply not work; layer 1 doesn't depend on it.
+- **Window ghosting on Windows:** about 5 s after a window stops answering, Windows replaces it with a "Not
+  Responding" ghost window. Whether the game process still gets controller readings then is unknown, and the lifeline
+  depends on it. Mitigation: call `DisableProcessWindowsGhosting` at startup in games started by the launcher (in
+  `couch_core::platform`), and the checklist waits 10 s before holding.
 - **Two gilrs readers in one process** (Bevy's and the lifeline's): fine on Linux (evdev allows several readers); on
   Windows WGI it should be fine but is only proven on hardware. If it fails, the lifeline logs it and the game runs
   normally (no close from the controller, as today).
-- **A game frozen inside the graphics driver** may also stop its other threads; then only layer 2 (or the keyboard)
-  helps. Said so in the README.
+- **A game frozen inside the graphics driver** may also stop its other threads; then only the keyboard helps (as
+  today). Said so in the README.
 - **No feedback while holding:** a frozen game can't draw a countdown. The README and the notice text explain the
   hold; a rumble when the close happens is left out (DualSense rumble support through WGI is uncertain).
 - Bigger download and longer CI from a fourth program (see open question 2).
 
 ## Docs
-- `docs/DECISIONS.md`: **D-028** replaces D-004 (keyboard only) and D-014's force-kill line; D-029 for any build
-  defaults found while building.
+- `docs/DECISIONS.md`: **D-028** replaces D-004 (keyboard only) and D-014's force-kill line, and records that the
+  launcher-side backup waits for the hardware test; D-029 for any build defaults found while building.
 - README: "If a game freezes: hold Select + Pause (Create + Options / − and +) for 3 seconds."; Firefly Meadow in
   the games list; the release `README.txt` gets the same line.
 - `docs/Phase-5-Digest.pdf`: the combined test guide for Phases 1–5 (focus return first, then clean laptop, crash
@@ -133,11 +145,24 @@ An original, calm 2D game for the TV, small on purpose (about the size of Comfor
 1. Supervisor: shared ownership, `kill()`, tests (touches the waiting path, so first and small).
 2. `couch_core` lifeline thread, heartbeat, immediate exit in `platform`, hold timer tests.
 3. Comfort Lab Freeze test, `--check-launch` cases, notices; Windows CI green.
-4. Launcher-side watcher (layer 2).
-5. Firefly Meadow: rules + tests, then visuals, join, save, art.
-6. Packaging, bundle and CI wiring for the fourth program; size measured.
-7. Screenshots, README, decisions, digest.
+4. Firefly Meadow: rules + tests, then visuals, join, save, art.
+5. Packaging, bundle and CI wiring for the fourth program; size measured.
+6. Screenshots, README, decisions, digest.
+
+## Advisor review (pre-execution) — folded in
+1. A launcher-side watcher can't tell a frozen game from a healthy one, so it would close healthy games: left out
+   until the hardware test shows background input works, then added with a liveness signal.
+2. The lifeline must not block on locks the frozen thread holds: own log handle, non-blocking write, immediate exit.
+3. Freeze tests get hard time limits so a failure fails CI instead of hanging it.
+4. Window ghosting on Windows: `DisableProcessWindowsGhosting`, plus a 10-second wait in the checklist.
+5. The simulated hold skips the real controller path: said in the "not verified" list; the simulated source works
+   without gilrs.
+6. An off switch for the lifeline, since every game gains a second controller reader before hardware testing.
+7. Contract 0.1.1: check tests, CI and docs for hard-coded `0.1.0`.
+8. The plan says plainly which handover files change (`supervisor.rs`, notice text in `handover.rs`) and that focus
+   return does not.
 
 ## Out of scope
 Joy-Con (D-008), Bevy feature trimming (D-026, after the hardware test), code signing, temperature display (D-014),
-rumble feedback, online play, changes to focus return.
+rumble feedback, online play, changes to focus return,
+the launcher-side close backup (after the hardware test).
