@@ -90,7 +90,7 @@ impl Plugin for LauncherPlugin {
             CouchPaths::portable(&PathBuf::from("couch_bonbon_data"))
         });
         let exe = std::env::current_exe().ok();
-        let roots = ScanRoots::discover(exe.as_deref(), Some(paths.packages_dir()));
+        let roots = ScanRoots::discover(exe.as_deref(), Some(paths.packages_dir()), Some(paths.unpacked_dir()));
         let state_path = paths.config_dir.join(state::STATE_FILE);
         let (state, warning) = LauncherState::load(&state_path);
         if let Some(w) = warning {
@@ -103,7 +103,60 @@ impl Plugin for LauncherPlugin {
             .add_systems(Startup, |mut commands: Commands| {
                 commands.spawn(Camera2d);
             })
-            .add_systems(Update, update_system_lines);
+            .init_resource::<UnpackWorker>()
+            .add_systems(Update, (update_system_lines, unpack_in_background));
+    }
+}
+
+/// The background thread that unpacks new or changed `.couch` files.
+#[derive(Resource, Default)]
+struct UnpackWorker(Option<std::sync::Mutex<std::sync::mpsc::Receiver<usize>>>);
+
+/// Start the worker when the library shows games that are "getting ready" (and no game is
+/// running, so it never competes with one); rescan when it's done.
+fn unpack_in_background(
+    mut worker: ResMut<UnpackWorker>,
+    mut library: ResMut<Library>,
+    running: Res<handover::Running>,
+    proxy: Option<Res<bevy::winit::EventLoopProxyWrapper>>,
+) {
+    if let Some(rx) = &worker.0 {
+        let result = rx.lock().map_or(Err(std::sync::mpsc::TryRecvError::Disconnected), |rx| rx.try_recv());
+        match result {
+            Ok(n) => {
+                info!("unpacked {n} game file(s); looking for games again");
+                worker.0 = None;
+                let roots = library.roots.clone();
+                *library = Library::scan(roots);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                warn!("the unpack worker stopped unexpectedly");
+                worker.0 = None;
+            }
+        }
+        return;
+    }
+    if running.0.is_some() || !registry::has_pending_archives(&library.entries) {
+        return;
+    }
+    let Some(unpacked) = library.roots.unpacked.clone() else { return };
+    let roots = library.roots.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wake = proxy.map(|p| (**p).clone());
+    let spawned = std::thread::Builder::new().name("unpack".into()).spawn(move || {
+        let n = crate::unpack::process(&roots, &unpacked, &couch_archive::Limits::default());
+        let _ = tx.send(n);
+        if let Some(p) = wake {
+            let _ = p.send_event(bevy::winit::WinitUserEvent::WakeUp);
+        }
+    });
+    match spawned {
+        Ok(_) => {
+            info!("unpacking new game files in the background");
+            worker.0 = Some(std::sync::Mutex::new(rx));
+        }
+        Err(e) => warn!("could not start the unpack worker: {e}"),
     }
 }
 

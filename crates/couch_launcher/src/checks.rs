@@ -37,7 +37,7 @@ fn setup(r: &mut Report) -> Option<(CouchPaths, ScanRoots)> {
         }
     };
     let exe = std::env::current_exe().ok();
-    let roots = ScanRoots::discover(exe.as_deref(), Some(paths.packages_dir()));
+    let roots = ScanRoots::discover(exe.as_deref(), Some(paths.packages_dir()), Some(paths.unpacked_dir()));
     for root in roots.describe() {
         println!("       looking in {root}");
     }
@@ -155,6 +155,7 @@ fn describe(status: &Status) -> String {
         Status::Ready => "ready".into(),
         Status::Incompatible { needs } => format!("incompatible (needs runtime {needs})"),
         Status::Broken { reason } => format!("broken ({reason})"),
+        Status::Unpacking => "not unpacked yet".into(),
     }
 }
 

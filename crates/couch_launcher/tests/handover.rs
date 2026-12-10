@@ -89,7 +89,7 @@ fn launch_wait_and_return() {
             windowed: true,
             warnings: Vec::new(),
         })
-        .insert_resource(Library::scan(ScanRoots { bundled: Some(games), user: None }))
+        .insert_resource(Library::scan(ScanRoots { bundled: Some(games), user: None, unpacked: None }))
         .insert_resource(LauncherData {
             state_path: paths.config_dir.join("launcher.toml"),
             paths,
@@ -156,7 +156,7 @@ fn not_ready_games_are_reported_not_started() {
             windowed: true,
             warnings: Vec::new(),
         })
-        .insert_resource(Library::scan(ScanRoots { bundled: Some(games), user: None }))
+        .insert_resource(Library::scan(ScanRoots { bundled: Some(games), user: None, unpacked: None }))
         .insert_resource(LauncherData {
             state_path: paths.config_dir.join("launcher.toml"),
             paths,

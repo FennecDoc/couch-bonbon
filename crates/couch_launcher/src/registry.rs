@@ -2,12 +2,15 @@
 //!
 //! The launcher looks in two places (D-012): `games/` next to its own executable
 //! (bundled) and the user packages folder. Every folder with a `manifest.toml` becomes an
-//! entry. Broken and incompatible packages are kept, with a reason, so they can be shown
+//! entry, and so does every `.couch` file (unpacked into the cache by [`crate::unpack`]).
+//! Broken and incompatible packages are kept, with a reason, so they can be shown
 //! greyed out instead of silently disappearing.
 
 use std::path::{Path, PathBuf};
 
 use couch_contract::{CONTRACT_VERSION, ContractError, Package};
+
+use crate::unpack;
 
 pub const MANIFEST_FILE: &str = "manifest.toml";
 pub const BUNDLED_DIR: &str = "games";
@@ -29,6 +32,8 @@ pub enum Status {
     Broken {
         reason: String,
     },
+    /// A new or changed `.couch` file that is being unpacked.
+    Unpacking,
 }
 
 #[derive(Clone, Debug)]
@@ -42,6 +47,8 @@ pub struct GameEntry {
     pub package: Option<Package>,
     /// Non-fatal problems (missing art, duplicates), for the log.
     pub warnings: Vec<String>,
+    /// The `.couch` file this entry comes from, if any (`dir` is then its unpacked copy).
+    pub archive: Option<PathBuf>,
 }
 
 impl GameEntry {
@@ -57,6 +64,7 @@ impl GameEntry {
                 Some(format!("Needs a newer Couch Bonbon (runtime {needs}, this is {CONTRACT_VERSION})"))
             }
             Status::Broken { reason } => Some(format!("Can't start: {reason}")),
+            Status::Unpacking => Some("Getting ready\u{2026} (unpacking the game file)".into()),
         }
     }
 }
@@ -66,12 +74,19 @@ impl GameEntry {
 pub struct ScanRoots {
     pub bundled: Option<PathBuf>,
     pub user: Option<PathBuf>,
+    /// Where `.couch` files are unpacked (`None`: `.couch` files are ignored).
+    pub unpacked: Option<PathBuf>,
 }
 
 impl ScanRoots {
-    /// `games/` beside the launcher executable, and the user packages folder.
-    pub fn discover(launcher_exe: Option<&Path>, user_packages: Option<PathBuf>) -> Self {
-        Self { bundled: launcher_exe.and_then(Path::parent).map(|d| d.join(BUNDLED_DIR)), user: user_packages }
+    /// `games/` beside the launcher executable, the user packages folder, and the cache
+    /// folder `.couch` files are unpacked into.
+    pub fn discover(launcher_exe: Option<&Path>, user_packages: Option<PathBuf>, unpacked: Option<PathBuf>) -> Self {
+        Self {
+            bundled: launcher_exe.and_then(Path::parent).map(|d| d.join(BUNDLED_DIR)),
+            user: user_packages,
+            unpacked,
+        }
     }
 
     pub fn describe(&self) -> Vec<String> {
@@ -90,6 +105,7 @@ pub fn inspect(dir: &Path, source: Source) -> GameEntry {
         status: Status::Ready,
         package: None,
         warnings: Vec::new(),
+        archive: None,
     };
     let package = match Package::load(dir) {
         Ok(p) => p,
@@ -142,6 +158,9 @@ pub fn scan(roots: &ScanRoots) -> Vec<GameEntry> {
     if let Some(u) = &roots.user {
         scan_dir(u, Source::User, &mut all);
     }
+    if let Some(unpacked) = &roots.unpacked {
+        scan_archives(roots, unpacked, &mut all);
+    }
     let mut kept: Vec<GameEntry> = Vec::new();
     for entry in all {
         match kept.iter().position(|k| k.id == entry.id) {
@@ -163,9 +182,51 @@ pub fn scan(roots: &ScanRoots) -> Vec<GameEntry> {
     kept
 }
 
+/// One entry per `.couch` file: its unpacked copy, a failure, or "getting ready".
+fn scan_archives(roots: &ScanRoots, unpacked: &Path, out: &mut Vec<GameEntry>) {
+    let index = unpack::Index::load(unpacked);
+    for a in unpack::find_archives(roots) {
+        let mut entry = match unpack::classify(&a, &index, unpacked) {
+            unpack::State::Ready(dir) => inspect(&dir, a.source),
+            other => {
+                // Title from the manifest inside (cheap: no hashing, no unpacking).
+                let peek = couch_archive::inspect(&a.path, &couch_archive::Limits::default()).ok();
+                let stem = a.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                GameEntry {
+                    id: peek.as_ref().map_or(stem.clone(), |s| s.manifest.package.id.clone()),
+                    title: peek.as_ref().map_or(stem, |s| s.manifest.package.name.clone()),
+                    dir: a.path.clone(),
+                    source: a.source,
+                    status: match other {
+                        unpack::State::Failed(reason) => Status::Broken { reason },
+                        _ => Status::Unpacking,
+                    },
+                    package: None,
+                    warnings: Vec::new(),
+                    archive: None,
+                }
+            }
+        };
+        entry.archive = Some(a.path);
+        out.push(entry);
+    }
+}
+
+/// Whether there is work for the unpack worker.
+pub fn has_pending_archives(entries: &[GameEntry]) -> bool {
+    entries.iter().any(|e| e.status == Status::Unpacking)
+}
+
 fn prefer(a: &GameEntry, b: &GameEntry) -> bool {
+    // Ready first, then the higher version; on a tie a folder beats a .couch copy (it is
+    // what a developer is editing), then the user-installed copy.
     let rank = |e: &GameEntry| {
-        (e.is_ready(), e.package.as_ref().map(|p| p.manifest.package.version.clone()), e.source == Source::User)
+        (
+            e.is_ready(),
+            e.package.as_ref().map(|p| p.manifest.package.version.clone()),
+            e.archive.is_none(),
+            e.source == Source::User,
+        )
     };
     rank(a) > rank(b)
 }
@@ -217,7 +278,7 @@ save_namespace = "game"
         make(&games, "noexe", &manifest("org.test.noexe", "1.0.0", "^0.1"), false);
         make(&games, "garbage", "this is not toml [", true);
         std::fs::create_dir_all(games.join("not_a_package")).unwrap();
-        let list = scan(&ScanRoots { bundled: Some(games), user: None });
+        let list = scan(&ScanRoots { bundled: Some(games), user: None, unpacked: None });
         assert_eq!(list.len(), 4);
         let by = |id: &str| list.iter().find(|e| e.id == id).unwrap();
         assert!(by("org.test.good").is_ready());
@@ -240,7 +301,7 @@ save_namespace = "game"
         make(&user, "b", &manifest("org.test.b", "1.0.0", "^0.1"), true);
         make(&bundled, "c", &manifest("org.test.c", "1.0.0", "^0.1"), true);
         make(&user, "c", &manifest("org.test.c", "3.0.0", "^0.1"), false);
-        let list = scan(&ScanRoots { bundled: Some(bundled), user: Some(user) });
+        let list = scan(&ScanRoots { bundled: Some(bundled), user: Some(user), unpacked: None });
         assert_eq!(list.len(), 3);
         let by = |id: &str| list.iter().find(|e| e.id == id).unwrap();
         assert_eq!(by("org.test.a").source, Source::User, "newer user copy wins");
@@ -250,8 +311,52 @@ save_namespace = "game"
     }
 
     #[test]
+    fn couch_files_show_up_and_folders_win_ties() {
+        let tmp = tempfile::tempdir().unwrap();
+        let user = tmp.path().join("packages");
+        let unpacked = tmp.path().join("unpacked");
+        // Packed copies of org.test.a 1.0.0 and org.test.b 2.0.0.
+        for (id, version) in [("org.test.a", "1.0.0"), ("org.test.b", "2.0.0")] {
+            let src = make(&tmp.path().join("src"), id, &manifest(id, version, "^0.1"), true);
+            std::fs::write(src.join("bin").join(if cfg!(windows) { "game" } else { "game.exe" }), b"").unwrap();
+            std::fs::create_dir_all(&user).unwrap();
+            couch_archive::pack_dir(&src, &user.join(format!("{id}.couch"))).unwrap();
+        }
+        // Folder copies: a at the same version (folder wins), b older (archive wins).
+        make(&user, "a", &manifest("org.test.a", "1.0.0", "^0.1"), true);
+        make(&user, "b", &manifest("org.test.b", "1.0.0", "^0.1"), true);
+        let roots = ScanRoots { bundled: None, user: Some(user), unpacked: Some(unpacked.clone()) };
+
+        let before = scan(&roots);
+        assert!(has_pending_archives(&before) || before.iter().all(|e| e.archive.is_none()));
+        crate::unpack::process(&roots, &unpacked, &couch_archive::Limits::default());
+        let list = scan(&roots);
+        assert_eq!(list.len(), 2);
+        let by = |id: &str| list.iter().find(|e| e.id == id).unwrap();
+        assert!(by("org.test.a").archive.is_none(), "same version: the folder wins");
+        assert!(by("org.test.b").archive.is_some(), "newer .couch wins");
+        assert!(by("org.test.b").is_ready());
+        assert!(by("org.test.b").dir.starts_with(&unpacked));
+    }
+
+    #[test]
+    fn pending_couch_files_show_as_getting_ready() {
+        let tmp = tempfile::tempdir().unwrap();
+        let user = tmp.path().join("packages");
+        let src = make(&tmp.path().join("src"), "c", &manifest("org.test.c", "1.0.0", "^0.1"), true);
+        std::fs::write(src.join("bin").join(if cfg!(windows) { "game" } else { "game.exe" }), b"").unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        couch_archive::pack_dir(&src, &user.join("c.couch")).unwrap();
+        let roots = ScanRoots { bundled: None, user: Some(user), unpacked: Some(tmp.path().join("u")) };
+        let list = scan(&roots);
+        assert_eq!(list[0].status, Status::Unpacking);
+        assert_eq!(list[0].title, "Game org.test.c", "title read from the archive");
+        assert!(has_pending_archives(&list));
+    }
+
+    #[test]
     fn missing_folders_are_fine() {
-        let list = scan(&ScanRoots { bundled: Some("/no/such/dir".into()), user: None });
+        let list = scan(&ScanRoots { bundled: Some("/no/such/dir".into()), user: None, unpacked: None });
         assert!(list.is_empty());
     }
 }

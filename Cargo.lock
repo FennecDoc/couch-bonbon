@@ -2408,6 +2408,7 @@ name = "couch_launcher"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "couch_archive",
  "couch_contract",
  "couch_core",
  "serde",

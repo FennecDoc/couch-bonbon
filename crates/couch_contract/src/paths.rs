@@ -5,9 +5,13 @@
 //! | config   | `%APPDATA%\couch_bonbon\config\`          | `~/.config/couch_bonbon/`              |
 //! | saves    | `%APPDATA%\couch_bonbon\saves\<ns>\`      | `~/.local/share/couch_bonbon/saves/<ns>/` |
 //! | packages | `%APPDATA%\couch_bonbon\packages\`        | `~/.local/share/couch_bonbon/packages/`   |
+//! | cache    | `%LOCALAPPDATA%\couch_bonbon\`             | `~/.cache/couch_bonbon/`                  |
+//!
+//! The cache holds unpacked `.couch` games (`unpacked/`); it is local to the computer and
+//! can be deleted at any time.
 //!
 //! Setting `COUCH_BONBON_HOME` overrides everything (portable installs and tests):
-//! config = `$HOME/config`, data = `$HOME`.
+//! config = `$HOME/config`, data = `$HOME`, cache = `$HOME/cache`.
 
 use std::path::{Path, PathBuf};
 
@@ -21,6 +25,7 @@ pub const COMFORT_FILE: &str = "comfort.toml";
 pub struct CouchPaths {
     pub config_dir: PathBuf,
     pub data_dir: PathBuf,
+    pub cache_dir: PathBuf,
 }
 
 impl CouchPaths {
@@ -30,20 +35,33 @@ impl CouchPaths {
             return Ok(Self::portable(Path::new(&home)));
         }
         let base = directories::BaseDirs::new().ok_or(ContractError::NoHomeDir)?;
-        Ok(Self::from_base(base.config_dir(), base.data_dir()))
+        Ok(Self::from_base(base.config_dir(), base.data_dir()).with_cache_base(base.cache_dir()))
     }
 
     /// Layout rooted at a single directory.
     pub fn portable(home: &Path) -> Self {
-        Self { config_dir: home.join("config"), data_dir: home.to_path_buf() }
+        Self { config_dir: home.join("config"), data_dir: home.to_path_buf(), cache_dir: home.join("cache") }
     }
 
     /// Layout given the OS config and data base directories.
     /// On Windows both are `%APPDATA%`, so config gets its own subfolder.
+    /// The cache defaults to `<data>/cache`; [`Self::with_cache_base`] sets the OS one.
     pub fn from_base(config_base: &Path, data_base: &Path) -> Self {
         let data_dir = data_base.join(APP_DIR_NAME);
         let config_dir = if cfg!(windows) { data_dir.join("config") } else { config_base.join(APP_DIR_NAME) };
-        Self { config_dir, data_dir }
+        let cache_dir = data_dir.join("cache");
+        Self { config_dir, data_dir, cache_dir }
+    }
+
+    /// Use the OS cache base (`%LOCALAPPDATA%`, `~/.cache`).
+    pub fn with_cache_base(mut self, cache_base: &Path) -> Self {
+        self.cache_dir = cache_base.join(APP_DIR_NAME);
+        self
+    }
+
+    /// Where `.couch` games are unpacked.
+    pub fn unpacked_dir(&self) -> PathBuf {
+        self.cache_dir.join("unpacked")
     }
 
     pub fn comfort_file(&self) -> PathBuf {
@@ -78,6 +96,7 @@ mod tests {
         assert_eq!(p.comfort_file(), PathBuf::from("/h/config/comfort.toml"));
         assert_eq!(p.save_dir("spacewar"), PathBuf::from("/h/saves/spacewar"));
         assert_eq!(p.packages_dir(), PathBuf::from("/h/packages"));
+        assert_eq!(p.unpacked_dir(), PathBuf::from("/h/cache/unpacked"));
     }
 
     #[test]

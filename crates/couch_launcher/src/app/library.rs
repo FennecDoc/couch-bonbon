@@ -233,6 +233,7 @@ fn card(library: &Library, entry: usize, row: Row, position: usize, size: f32, d
         Status::Ready => None,
         Status::Incompatible { .. } => Some("Needs update"),
         Status::Broken { .. } => Some("Can't start"),
+        Status::Unpacking => Some("Getting ready\u{2026}"),
     };
     let title_size = if row == Row::Library { theme::FONT_BODY } else { theme::FONT_MIN };
     (

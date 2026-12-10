@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 bevy.workspace = true
 couch_contract.workspace = true
+couch_archive.workspace = true
 couch_core.workspace = true
 serde.workspace = true
 toml.workspace = true

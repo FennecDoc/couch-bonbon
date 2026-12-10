@@ -187,23 +187,37 @@ pub(crate) fn update_glyphs(
         node.align_items = AlignItems::Center;
         node.border_radius = BorderRadius::all(px(theme::GLYPH_SIZE / 2.0));
         *bg = BackgroundColor(theme::GLYPH_BG);
-        let mut e = commands.entity(entity);
-        e.despawn_related::<Children>().insert(GlyphRendered(family));
-        match face {
-            GlyphFace::Shape(shape) => {
-                e.with_child((
-                    ImageNode::new(images.get(shape)),
-                    Node { width: px(theme::GLYPH_SIZE * 0.8), height: px(theme::GLYPH_SIZE * 0.8), ..default() },
-                ));
+        // Applied as one world command that first checks the glyph still exists: the UI
+        // around it may be rebuilt (despawned) in the same frame, e.g. the launcher's
+        // library after a rescan.
+        let image = match face {
+            GlyphFace::Shape(shape) => Some(images.get(shape)),
+            GlyphFace::Text(_) => None,
+        };
+        let label = match face {
+            GlyphFace::Text(t) => t,
+            GlyphFace::Shape(_) => "",
+        };
+        commands.queue(move |world: &mut World| {
+            let Ok(mut e) = world.get_entity_mut(entity) else { return };
+            e.despawn_related::<Children>();
+            e.insert(GlyphRendered(family));
+            match image {
+                Some(image) => {
+                    e.with_child((
+                        ImageNode::new(image),
+                        Node { width: px(theme::GLYPH_SIZE * 0.8), height: px(theme::GLYPH_SIZE * 0.8), ..default() },
+                    ));
+                }
+                None => {
+                    e.with_child((
+                        Text::new(label),
+                        TextFont { font_size: FontSize::Px(theme::GLYPH_FONT), ..default() },
+                        TextColor(theme::TEXT),
+                    ));
+                }
             }
-            GlyphFace::Text(label) => {
-                e.with_child((
-                    Text::new(label),
-                    TextFont { font_size: FontSize::Px(theme::GLYPH_FONT), ..default() },
-                    TextColor(theme::TEXT),
-                ));
-            }
-        }
+        });
     }
 }
 
