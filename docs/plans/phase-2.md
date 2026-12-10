@@ -86,3 +86,33 @@ Launcher UI and process spawning (Phase 3), `.couch` archives and the crash-reco
 - Bevy asset root: an absolute `AssetPlugin.file_path` must work on Windows (verify with a cross-built exe under Wine? not available → rely on CI Windows build plus code review; on Linux test with a copied package).
 - `windows_subsystem` hides panics: a panic hook writes to the session log.
 - Lavapipe frame times say nothing about a real GPU; pacing numbers are only meaningful on the laptop.
+
+## Status — built; hardware test combined with Phase 1 (D-016)
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 79 tests pass: contract 21, core 30 unit + 8 gamepad + 5 join + doctest, game 14 |
+| clippy `-D warnings`, `fmt --check` | clean |
+| `cargo xtask package bonbon_rover` | assembles `dist/packages/bonbon_rover` (manifest, bin, assets, metadata), validated with `couch_contract` |
+| `--self-check` of the packaged game | passes (package, 10 required assets, comfort file, save round trip) — also run on Windows in CI |
+| Smoke test (read-only copy, unrelated working dir, `CARGO_*`/`BEVY_ASSET_ROOT` removed) | all assets load from the package, nothing written outside the temporary data home |
+| Smoke negative control (one asset deleted) | detected; the game shows a 10-foot "files are missing" screen |
+| Join screen (simulated DualSense + Switch Pro) | join, pick sides, ready, start; each card shows its own controller's prompt; single-player and cancel paths; screenshot |
+| Reconnect | a disconnected player's slot is claimed by any free controller's Confirm; gameplay gated meanwhile (test) |
+| Gameplay gate | a Confirm used on a menu / join screen never leaks into a boost (test) |
+| One-frame taps | D-pad press+release within one slow frame still navigates (found via lavapipe at ~3 fps; test) |
+| Comfort consumption | night dim + blue light from `comfort.toml` apply over game and HUD (screenshot); shake scaled by the flag; golden-bonbon flash becomes a faint tint; bloom via `AuthoredBloom`; stick via comfort deadzone/curve; Volume (D-017) |
+| Saves | `records.json` written to `saves/bonbon_rover/` after a round |
+| Frame pacing | median / 99% / worst frame time and late frames vs the monitor refresh, in the overlay and the log — **meaningful only on the laptop** |
+| Real controllers, TV, audio device, GPU frame pacing | **untested** — owner test (Phase 1 + 2 digest) |
+
+Deviations from the plan:
+- Simulation is plain `Update` with the step clamped to 1/20 s (advisor #6). At very low frame rates
+  game time runs slower than real time — irrelevant at 60 Hz, noticeable only on lavapipe.
+- The title screen's Confirm counts as joining (`JoinRequest.first`), so a solo player presses
+  Confirm three times in total (play, take a side, ready). Confirm in the middle column takes the
+  first free side, for people who don't think to push left/right.
+- The HUD hides on the results screen (the results panel repeats the scores).
+- Debug-only helpers for verification: `COUCH_FAKE_PADS`, `COUCH_SCRIPT`, `COUCH_AUTOSHOT_SECS`,
+  `BONBON_ROUND_SECS`, `BONBON_PHOTO` (hero/icon art is a screenshot of the game itself).
+- Release binary is ~120 MB on Linux (Bevy default features); trimming features is a Phase 4 item.

@@ -231,12 +231,7 @@ pub fn start_round(
             .spawn((Player { slot, pad }, RoverSim(rover), Transform::default(), Visibility::default()))
             .with_children(|p| visuals::spawn_rover_model(p, &models, &mut mats, color));
     }
-    let mut secs = arena.round_seconds as f32;
-    // Development only: shorter rounds for headless screenshots.
-    #[cfg(debug_assertions)]
-    if let Some(s) = std::env::var("BONBON_ROUND_SECS").ok().and_then(|v| v.parse::<f32>().ok()) {
-        secs = s;
-    }
+    let secs = debug_round_secs().unwrap_or(arena.round_seconds as f32);
     let mut round = Round {
         round_secs: secs,
         time_left: secs,
@@ -253,6 +248,14 @@ pub fn start_round(
     }
     commands.insert_resource(round);
     play(&mut commands, &sfx.beep);
+}
+
+/// Development only: `BONBON_ROUND_SECS` shortens rounds for headless screenshots.
+fn debug_round_secs() -> Option<f32> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("BONBON_ROUND_SECS").ok().and_then(|v| v.parse().ok())
 }
 
 /// Place a bonbon in a free spot (or at `at` for a dropped one).
