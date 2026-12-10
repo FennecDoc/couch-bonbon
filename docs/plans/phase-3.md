@@ -31,10 +31,12 @@ The placeholder binary becomes a real Bevy app built with `couch_app` (it gets t
 4. **Launch & supervise (`supervisor.rs`, pure std).**
    - Before spawning: save comfort and launcher state; build `LaunchContext` (contract version, package id/dir, comfort path, save dir, monitor name, launcher pid) and pass it in `COUCH_LAUNCH`.
    - Spawn the entrypoint with the package dir as working directory and a clean environment for our own variables: dev-only `COUCH_*` / `BONBON_*` / `BEVY_ASSET_ROOT` / `CARGO_*` variables are removed (debug builds may pass some through with `COUCH_CHILD_ENV`). stdout/stderr go to `logs/<package>-last.log` under the launcher's log dir.
-   - A background thread waits on the child and sends the exit status over a channel; nothing blocks the Bevy loop.
+   - A background thread waits on the child, sends the exit status over a channel and wakes the event loop at once (winit proxy / redraw request), so return doesn't wait for the next low-power tick.
+   - Environment: our variables are removed by an explicit list (not a prefix match), and a test checks that a launched child writes only under the `LaunchContext` directories.
+   - On Windows the child is started with `CREATE_NO_WINDOW` so no console appears on the TV; its output already goes to the log.
    - Spawn failure (missing exe, permissions) shows the same notice as a crash, with the reason.
 5. **Waiting mode (`handover.rs`).**
-   - While a game runs: all launcher input is gated (`GameplayGate` + menu suppressed), so the launcher never reacts to presses meant for the game; `WinitSettings` switches to `reactive_low_power` (≈1 redraw/s), audio paused, a "Bonbon Rover is running…" card is shown in case the launcher is ever visible.
+   - While a game runs: all launcher input is suspended at the source (`CouchInput::suspend`, below; `GameplayGate` alone would not stop menu navigation or the menu chord), so the launcher never reacts to presses meant for the game; `WinitSettings` switches to `reactive_low_power` (≈1 redraw/s), audio paused, a "Bonbon Rover is running…" card is shown in case the launcher is ever visible.
    - The launcher window stays open (not hidden) so focus has a place to return to.
    - On exit: re-read `comfort.toml` (the game may have changed it); restore `WinitSettings::game()`; request focus. Buttons held at the moment of return are suppressed until released (existing gating), so the Confirm that quit the game can't launch it again.
    - Focus return: set `Window.focused`-request via winit's `focus_window`; on Windows, if focus doesn't arrive within ~1 s, minimise + restore as a fallback. **Risk:** Windows foreground-lock rules; this is the top hardware-test item.
@@ -44,7 +46,16 @@ The placeholder binary becomes a real Bevy app built with `couch_app` (it gets t
 ## Packages and bundle
 - Comfort Lab becomes a package too (manifest, metadata art from its own screenshots), so the library has two entries and the carousel is real.
 - `cargo xtask bundle [--target] [--debug]` packages every app and assembles `dist/couch_bonbon/{couch_launcher(.exe), games/<name>/…}`; `cargo xtask self-check` runs against each game in it; a new launcher `--self-check` scans the registry and reports each game's status.
-- CI (Windows): builds the bundle, runs the launcher self-check and the games' self-checks, uploads `couch-bonbon-windows-x64` (now the full bundle). The separate Bonbon Rover artifact is dropped.
+- `xtask package` handles an app with no `assets/` (Comfort Lab).
+- **Spawn check (GPU-free, runs in Windows CI):** `couch_launcher --check-launch` uses the real supervisor to start every bundled game with `--self-check` under `COUCH_LAUNCH`, and asserts exit code 0, the log redirect, and that the game accepted the context (package id/entrypoint cross-check, Windows paths, no `\\?\` prefixes). It also launches one deliberately failing child and expects the failure to be reported. This is the only Windows evidence for the launch path before hardware testing.
+- CI (Windows): `cargo test` adds `-p couch_launcher`; builds the bundle, runs the launcher self-check, the spawn check and the games' self-checks, uploads `couch-bonbon-windows-x64` (now the full bundle). The separate Bonbon Rover artifact is dropped.
+
+## couch_core changes
+- **Input suspension:** `CouchInput::suspend(reason)` drops every input at the source (per-pad, aggregate nav, menu chord, join). After resuming, input stays dead until one frame in which no button is held, so a press+release landing in the return frame can't act (the `dpad_tap` lesson).
+- **Launcher mode for the menu:** launcher wording ("Settings" rather than "Paused"; "Quit Couch Bonbon" asks first), plus a read-only System panel and a stick visualiser (deadzone ring + live stick dot), which SPEC §3.3 asks for and the menu lacks today.
+- **Comfort reload:** `ComfortSettings` can be re-read from disk on request and re-applied (filters, UI scale, volume).
+- **Perf stats pause** while the launcher waits, so the game's run doesn't show up as launcher stutter.
+- **Windows focus hand-back:** on a clean exit a game calls `AllowSetForegroundWindow(launcher_pid)` (Windows-only, from `LaunchContext.launcher_pid`) so the launcher may take the foreground. The launcher's minimise/restore fallback stays for crashes.
 
 ## Phase 1–2 carry-overs
 - `comfort.toml` keeps unknown keys on save (the gap from D-017): store a `toml::Table` of extras and write them back.
@@ -64,11 +75,33 @@ The placeholder binary becomes a real Bevy app built with `couch_app` (it gets t
 - README: running the launcher and the bundle; `docs/plans/phase-3.md` status table.
 - Phases 1–3 combined test digest PDF at the end of the phase.
 
+## Build order (risk first)
+1. Supervisor + input suspension + handover on a bare text list, with the Windows CI spawn check.
+2. Registry + bundle + Comfort Lab package.
+3. Carousel, hero banner, art loading, settings overlay additions.
+4. Recently played row, carry-overs, docs.
+Commit before every two-process end-to-end run (lavapipe has killed the worker once).
+
+## Advisor review (pre-execution) — folded in
+1. Windows CI must exercise the real spawn path → `--check-launch` above, plus `-p couch_launcher` in the Windows test list.
+2. `GameplayGate` doesn't stop menu nav or the chord → input suspension at the source, with a clean-frame rule on return.
+3. Focus return may be all-or-nothing: gilrs 0.11 uses the Windows.Gaming.Input backend by default, which may only deliver controller input to a focused window → `AllowSetForegroundWindow` from the game, minimise/restore fallback, instant wake on exit; still the top hardware-test item.
+4. Console windows can steal focus → `CREATE_NO_WINDOW` for the child; the launcher's own console is an owner question (below).
+5. Gaps written down: couch_core changes section, supervisor placement deviation, stick visualiser, explicit env list, no-assets packaging.
+6. Risk-first build order; commit before end-to-end runs.
+
+## Open question for the owner
+D-016 keeps the Windows console window visible until the first hardware pass. For the launcher that console can take focus when a game exits. **Proposed default:** the launcher keeps its console in debug builds only; the release launcher has no console (logs go to the log file, panics to `logs/panic.log`); games keep theirs when run directly but are started by the launcher without one.
+
+## Deviations from the spec
+- The spec puts the process supervisor in `couch_core`; it lives in the launcher crate because only the launcher spawns processes and it needs no Bevy. Easy to move later if a second host needs it.
+
 ## Out of scope
 `.couch` archives, `cargo couch pack`, compatibility UX beyond greying out, full crash-recovery screen, clean-machine test (Phase 4); force-kill of hung games (D-004); hiding the console window (after the first hardware pass).
 
 ## Risks
 - **Focus return on Windows** (foreground lock). Mitigation: keep the launcher window open, request focus, minimise/restore fallback; test on hardware first.
+- **Controllers follow focus**: with the WGI backend, a launcher that fails to get focus back may get no controller input at all.
 - **Both processes see the controllers** (gilrs in each). The launcher gates all input while a game runs; on return, held buttons are swallowed.
 - **Two fullscreen windows on one TV**: the game opens on the launcher's monitor (`LaunchContext.monitor`); needs the hardware check.
 - Bundle size (~2 × 120 MB of Bevy); trimming is Phase 4.
