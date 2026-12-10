@@ -58,7 +58,7 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 ### The launcher
 - Opens fullscreen with your games in a row at the bottom and the focused game's picture,
   description and badges above. **Left/Right** pick a game, **Cross / B / A** plays it.
-- Games you've played appear in **Recently played** above the library (Up/Down moves between rows).
+- Games you've played appear under **Recently played** in the top-right corner (Up moves there, Down comes back).
 - **Options / +**: the same comfort & settings menu as in the games, plus a **System** panel
   (display, versions, the folders it looks in) and a live stick view showing the deadzone.
 - **Circle / A / B** (right button) on the library asks whether to quit.

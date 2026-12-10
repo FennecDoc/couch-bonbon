@@ -93,3 +93,11 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Date:** 2026-12-10.
 - **Decision:** The release launcher has no console window (`windows_subsystem = "windows"`); debug builds keep one. Games started by the launcher get no console (`CREATE_NO_WINDOW`); their output goes to `logs/games/<id>-last.log` in the launcher's data folder. Games run directly still show their console until after the first hardware pass (D-016).
 - **Why:** a visible console can be the window Windows activates when a game exits, which would leave the launcher without focus (and, with the Windows.Gaming.Input backend, possibly without controller input).
+
+## D-022 Launcher library details (default, owner can veto)
+- **Date:** 2026-12-10.
+- **Decision:**
+  - A package with missing card or hero art still plays; the launcher shows a coloured card with the game's initials and logs a warning.
+  - "Recently played" is a small corner list (top right, up to 3), not a second full row, so the library never moves off screen. It is hidden on narrow screens.
+  - At large Text & UI sizes the launcher hides the brand line and the game description, then shrinks the whole screen just enough to fit.
+- **Details:** `docs/plans/phase-3.md`, "Deviations from the spec".

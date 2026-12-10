@@ -5,11 +5,12 @@ Branch: `phase-3/launcher`. Hardware testing of Phases 1, 2 and 3 is done togeth
 ## Status (build done, awaiting owner approval)
 | Exit criterion | Result | Evidence |
 |---|---|---|
-| Bundle for Linux and Windows | Done | `cargo xtask bundle`; Windows CI uploads `couch-bonbon-windows-x64` |
+| Bundle for Linux and Windows | Linux done; Windows pending CI | `cargo xtask bundle`; Windows CI uploads `couch-bonbon-windows-x64` |
 | Finds packages, shows them, launches, waits, comes back with input | Done on Linux (Xvfb + openbox) | `--check-launch`; end-to-end run; `tests/handover.rs`; screenshots below |
 | Crash → 10-foot notice | Done | `crash-notice.png` (exit code 3 + log path) |
-| Comfort round trip | Done | game set night dim 15 % → launcher reloaded it (`comfort-change-carried-back.png`) |
-| Tests, clippy, fmt, Windows cross-check, Windows CI | Done | 99 tests; CI runs `check-bundle` on Windows |
+| Comfort round trip | Done | game → launcher: game set night dim 15 %, launcher reloaded it (`comfort-change-carried-back.png`); launcher → game: settings saved before launch (`tests/handover.rs`) |
+| Tests, clippy, fmt, Windows cross-check | Done | 99 tests; clippy clean for Linux and the Windows target |
+| Windows CI (`check-bundle` launches both games through the real supervisor) | Pending | CI run on the latest commit |
 | Focus return on Windows | **Not verified** — top hardware-test item | needs a real Windows PC + TV |
 
 Screenshots: `docs/screenshots/phase-3/`.
@@ -116,6 +117,7 @@ D-016 keeps the Windows console window visible until the first hardware pass. Fo
 - `COUCH_CHILD_ENV` (debug builds only) separates variables with `|`, because `COUCH_SCRIPT` itself uses `;`.
 - Debug builds keep line tables only (`[profile.dev]`): full debug info made each debug binary about 2 GB.
 - Focus return has only been verified on Linux/openbox.
+- Found and fixed during the end-to-end runs: Up from the library never reached the recent corner (automatic navigation only looks in a narrow cone), so the launcher moves between the two rows itself.
 
 ## Out of scope
 `.couch` archives, `cargo couch pack`, compatibility UX beyond greying out, full crash-recovery screen, clean-machine test (Phase 4); force-kill of hung games (D-004); hiding the console window (after the first hardware pass).

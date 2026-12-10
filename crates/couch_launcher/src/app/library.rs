@@ -1,12 +1,16 @@
 //! The library screen: hero banner for the focused game, a "Recently played" row and the
 //! library carousel, plus the running card and dialogs (notices, quit).
 
-use bevy::{input_focus::InputFocus, prelude::*};
+use bevy::{
+    input_focus::{FocusCause, InputFocus},
+    math::CompassOctant,
+    prelude::*,
+};
 use couch_contract::Manifest;
 use couch_core::{
     InputSuspension, MenuQuitRequested,
     prelude::*,
-    ui::{FitToScreen, bold_text, hint_bar, item_node, text},
+    ui::{FitToScreen, ModalScope, bold_text, hint_bar, item_node, text},
 };
 
 use super::{
@@ -33,6 +37,10 @@ impl Plugin for LibraryPlugin {
             .init_resource::<DialogState>()
             .init_resource::<LayoutMode>()
             .add_systems(Startup, init_selection)
+            .add_systems(
+                PreUpdate,
+                jump_between_rows.after(couch_core::CouchSystems::Input).before(couch_core::ui::UiNavSystems),
+            )
             .add_systems(
                 Update,
                 (
@@ -463,6 +471,35 @@ fn rebuild_library(
             ));
         });
     });
+}
+
+/// Up from the library goes to "Recently played" and Down comes back. The corner sits far
+/// to the right, outside the cone the automatic navigation searches.
+fn jump_between_rows(
+    mut input: ResMut<CouchInput>,
+    modal: Res<ModalScope>,
+    mut focus: ResMut<InputFocus>,
+    cards: Query<(Entity, &Card)>,
+    strips: Query<&RowStrip>,
+) {
+    if modal.0.is_some() {
+        return;
+    }
+    let Some(dir) = input.nav() else { return };
+    let Some(current) = focus.get().and_then(|e| cards.get(e).ok()).map(|(_, c)| c.row) else { return };
+    let target_row = match (current, dir) {
+        (Row::Library, CompassOctant::North) => Row::Recent,
+        (Row::Recent, CompassOctant::South) => Row::Library,
+        _ => return,
+    };
+    let remembered = strips.iter().find(|s| s.row == target_row).map_or(0, |s| s.index);
+    let mut in_row: Vec<_> = cards.iter().filter(|(_, c)| c.row == target_row).collect();
+    in_row.sort_by_key(|(_, c)| c.position);
+    let target = in_row.iter().find(|(_, c)| c.position == remembered).or(in_row.first());
+    if let Some((entity, _)) = target {
+        focus.set(*entity, FocusCause::Navigated);
+        input.consume_nav();
+    }
 }
 
 fn remember_focus(

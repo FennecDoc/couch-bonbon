@@ -8,10 +8,16 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# A newer push to the same branch replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     name: Linux — fmt, clippy, tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: System dependencies
@@ -27,6 +33,7 @@ jobs:
   windows:
     name: Windows — tests, bundle, launch checks
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
