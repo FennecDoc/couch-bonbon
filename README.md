@@ -18,8 +18,6 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 
 ## Running Comfort Lab on the Windows 10 TV laptop
 
-> **GitHub access is not working yet from the build environment** (push returns 403), so the branch is not on GitHub and CI has not run. Until that is fixed, use **Option C**. Options A and B work once the `phase-1/foundation` branch is pushed.
-
 ### Option A — download the CI build
 1. On GitHub, open **Actions → CI**, pick the latest green run on the branch, and download the `couch-bonbon-windows-x64` artifact.
 2. Unzip it anywhere and double-click `comfort_lab.exe`. Fonts and shaders are built in; no other files are needed.
@@ -35,14 +33,8 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
    ```
    The first build takes 10–20 minutes (Bevy is large); later builds are quick.
 
-### Option C — build from the git bundle (works today)
-1. Save `couch-bonbon.bundle` (sent in the chat) somewhere, e.g. `Downloads`.
-2. Install Rust as in Option B, then in PowerShell:
-   ```powershell
-   git clone -b phase-1/foundation $HOME\Downloads\couch-bonbon.bundle couch-bonbon
-   cd couch-bonbon
-   cargo run --release -p comfort_lab
-   ```
+### Option C — offline git bundle
+If you have a `couch-bonbon.bundle` file: `git clone -b phase-1/foundation couch-bonbon.bundle couch-bonbon`, then build as in Option B.
 
 ### Using it
 - Opens borderless fullscreen on the **primary** display. Set the TV as the main display in Windows (Settings → System → Display → "Make this my main display"), or use `--windowed` for a desktop window.

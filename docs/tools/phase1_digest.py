@@ -67,9 +67,9 @@ s.append(Spacer(1, 5))
 
 status = Table([[P("<b>Status:</b> Phase 1 approved by the owner, <b>pending hardware testing</b> on the Windows 10 TV laptop. "
                    "Any fixes found in testing will be carried into Phase 2. "
-                   "<b>Not yet on GitHub:</b> pushes are refused (403) until Claude's GitHub access to "
-                   "<font name='Mono'>FennecDoc/couch-bonbon</font> is fixed; the code travels as the git bundle "
-                   "<font name='Mono'>couch-bonbon.bundle</font>.", body)]], colWidths=[W])
+                   "Code is on GitHub at <font name='Mono'>FennecDoc/couch-bonbon</font>, branch "
+                   "<font name='Mono'>phase-1/foundation</font> (spec and decisions also on <font name='Mono'>main</font>). "
+                   "CI builds the Windows executable on every push.", body)]], colWidths=[W])
 status.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fff6e6")),
                             ("BOX", (0, 0), (-1, -1), 0.6, ACCENT),
                             ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
@@ -122,14 +122,16 @@ s.extend(bullets([
 # ---------------- page 2 ----------------
 s.append(PageBreak())
 s.append(P("How to test on the Windows 10 TV laptop", h))
-s.append(P("<b>1. Install Rust</b> from rustup.rs (accept the defaults; it installs the Visual Studio C++ build tools if needed). "
-           "<b>2. Get the code</b> from the bundle (save it to Downloads first), then build and run in PowerShell. "
-           "The first build takes 10–20 minutes; later runs start in seconds.", body))
-s.append(P("git clone -b phase-1/foundation $HOME\\Downloads\\couch-bonbon.bundle couch-bonbon<br/>"
+s.append(P("<b>Quickest — download the build:</b> on GitHub open <b>Actions → CI</b>, pick the latest green run on "
+           "<font name='Mono'>phase-1/foundation</font>, download the artifact <font name='Mono'>couch-bonbon-windows-x64</font>, "
+           "unzip it and double-click <font name='Mono'>comfort_lab.exe</font>. Fonts and shaders are built in; nothing else is needed.", body))
+s.append(Spacer(1, 3))
+s.append(P("<b>Or build from source:</b> install Rust from rustup.rs (accept the defaults; it adds the Visual Studio C++ build "
+           "tools if needed), then run in PowerShell. The first build takes 10–20 minutes.", body))
+s.append(P("git clone -b phase-1/foundation https://github.com/FennecDoc/couch-bonbon<br/>"
            "cd couch-bonbon<br/>"
            "cargo run --release -p comfort_lab", code))
-s.append(P("Once GitHub access is fixed you can instead download <font name='Mono'>comfort_lab.exe</font> from the repository's "
-           "<b>Actions → CI</b> page (artifact <font name='Mono'>couch-bonbon-windows-x64</font>). Make the TV the main display first "
+s.append(P("Make the TV the main display first "
            "(Settings → System → Display → “Make this my main display”), or add <font name='Mono'>--windowed</font> after "
            "<font name='Mono'>comfort_lab</font> to run in a desktop window.", body))
 
