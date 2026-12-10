@@ -16,9 +16,11 @@ use super::{
 };
 use crate::registry::Status;
 
-const CARD: f32 = 300.0;
-const RECENT_CARD: f32 = 190.0;
+const CARD: f32 = 280.0;
+const RECENT_CARD: f32 = 160.0;
 const CARD_GAP: f32 = 36.0;
+/// Recently played cards shown (they share the top band with the banner text).
+const RECENT_SHOWN: usize = 3;
 const ROW_LEFT: f32 = 96.0;
 const GREYED: Color = Color::srgba(0.35, 0.35, 0.38, 1.0);
 const WARN: Color = Color::srgb(1.0, 0.55, 0.45);
@@ -240,7 +242,13 @@ fn card(library: &Library, entry: usize, row: Row, position: usize, size: f32, d
 fn strip(row: Row, cards: Vec<impl Bundle>) -> impl Bundle {
     (
         RowStrip { row, index: 0 },
-        Node { column_gap: px(CARD_GAP), left: px(ROW_LEFT), align_items: AlignItems::FlexStart, ..default() },
+        Node {
+            column_gap: px(CARD_GAP),
+            left: px(ROW_LEFT),
+            align_items: AlignItems::FlexStart,
+            flex_shrink: 0.0,
+            ..default()
+        },
         Children::spawn(SpawnIter(cards.into_iter())),
     )
 }
@@ -267,7 +275,7 @@ fn rebuild_library(
     let lib_cards: Vec<_> = (0..library.entries.len())
         .map(|i| card(&library, i, Row::Library, i, CARD, Some(library.entries[i].id.as_str()) == sel))
         .collect();
-    let recent: Vec<usize> = data.state.recent.iter().filter_map(|r| library.find(&r.id)).take(5).collect();
+    let recent: Vec<usize> = data.state.recent.iter().filter_map(|r| library.find(&r.id)).take(RECENT_SHOWN).collect();
     let recent_cards: Vec<_> =
         recent.iter().enumerate().map(|(pos, &i)| card(&library, i, Row::Recent, pos, RECENT_CARD, false)).collect();
     let has_recent = !recent_cards.is_empty();
@@ -283,17 +291,32 @@ fn rebuild_library(
         r.spawn((
             HeroImage,
             ArtSlot::new(None, Color::srgb(0.08, 0.09, 0.12)),
-            Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(0),
+                left: px(0),
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
         ));
         r.spawn((
-            Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(0),
+                left: px(0),
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
         ));
         r.spawn((
             Node {
                 position_type: PositionType::Absolute,
                 width: percent(100),
-                height: percent(55),
+                height: percent(58),
+                left: px(0),
                 bottom: px(0),
                 ..default()
             },
@@ -304,16 +327,21 @@ fn rebuild_library(
         r.spawn(Node {
             flex_direction: FlexDirection::Column,
             row_gap: px(18),
-            padding: UiRect { left: px(ROW_LEFT), top: px(72), ..default() },
-            max_width: px(1150),
+            padding: UiRect { left: px(ROW_LEFT), top: px(56), bottom: px(12), ..default() },
+            max_width: px(if has_recent { 1100.0 } else { 1300.0 }),
+            // When space runs out (recent row + long synopsis + large UI size) the banner
+            // gives way, not the rows or the button hints.
+            flex_shrink: 1.0,
+            min_height: px(0),
+            overflow: Overflow::clip(),
             ..default()
         })
         .with_children(|b| {
             b.spawn(bold_text("COUCH BONBON", theme::FONT_MIN, theme::ACCENT, &fonts));
-            b.spawn((HeroTitle, bold_text("", 76.0, theme::TEXT, &fonts)));
+            b.spawn((HeroTitle, bold_text("", 68.0, theme::TEXT, &fonts)));
             b.spawn((HeroBadges, Node { column_gap: px(14), flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..default() }));
             b.spawn((HeroSynopsis, text("", theme::FONT_BODY, theme::TEXT)));
-            b.spawn((HeroStatus, text("", theme::FONT_BODY, WARN)));
+            b.spawn((HeroStatus, text("", theme::FONT_BODY, WARN), Node { display: Display::None, ..default() }));
         });
 
         r.spawn(Node { flex_grow: 1.0, ..default() });
@@ -329,21 +357,32 @@ fn rebuild_library(
             ));
         }
         if has_recent {
+            // Top-right corner, so it never pushes the library off the bottom of the screen.
             r.spawn((
-                Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(12), ..default() }, ..default() },
-                bold_text("Recently played", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(56),
+                    right: px(ROW_LEFT),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    row_gap: px(10),
+                    ..default()
+                },
+                children![
+                    bold_text("Recently played", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+                    (Node { column_gap: px(24), ..default() }, Children::spawn(SpawnIter(recent_cards.into_iter())),),
+                ],
             ));
-            r.spawn(strip(Row::Recent, recent_cards));
         }
         if !empty {
             r.spawn((
-                Node { margin: UiRect { left: px(ROW_LEFT), top: px(28), bottom: px(12), ..default() }, ..default() },
+                Node { margin: UiRect { left: px(ROW_LEFT), top: px(20), bottom: px(10), ..default() }, ..default() },
                 bold_text("Library", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
             ));
             r.spawn(strip(Row::Library, lib_cards));
         }
         r.spawn((
-            Node { margin: UiRect { left: px(ROW_LEFT), top: px(30), bottom: px(44), ..default() }, ..default() },
+            Node { margin: UiRect { left: px(ROW_LEFT), top: px(22), bottom: px(34), ..default() }, ..default() },
             children![hint_bar(&[
                 (CouchAction::Confirm, "Play"),
                 (CouchAction::Pause, "Settings"),
@@ -383,7 +422,7 @@ fn update_hero(
     mut texts: ParamSet<(
         Query<&mut Text, With<HeroTitle>>,
         Query<&mut Text, With<HeroSynopsis>>,
-        Query<&mut Text, With<HeroStatus>>,
+        Query<(&mut Text, &mut Node), With<HeroStatus>>,
     )>,
     badges_q: Query<Entity, With<HeroBadges>>,
     mut commands: Commands,
@@ -406,8 +445,10 @@ fn update_hero(
     for mut t in &mut texts.p1() {
         t.0 = manifest.map(|m| m.package.synopsis.clone()).unwrap_or_default();
     }
-    for mut t in &mut texts.p2() {
-        t.0 = entry.status_text().unwrap_or_default();
+    let status = entry.status_text();
+    for (mut t, mut node) in &mut texts.p2() {
+        node.display = if status.is_some() { Display::Flex } else { Display::None };
+        t.0 = status.clone().unwrap_or_default();
     }
     let chips = manifest.map(badges).unwrap_or_default();
     for e in &badges_q {
@@ -430,12 +471,17 @@ fn update_hero(
     }
 }
 
-/// Keep the focused card at the left edge of its row (console-style carousel).
-fn scroll_rows(time: Res<Time<Real>>, mut strips: Query<(&RowStrip, &mut Node)>) {
+/// Scroll a row only when the focused card would leave the screen (console-style carousel).
+fn scroll_rows(
+    time: Res<Time<Real>>,
+    roots: Query<&ComputedNode, With<LibraryRoot>>,
+    mut strips: Query<(&RowStrip, &mut Node)>,
+) {
+    let Some(width) = roots.iter().next().map(|c| c.size().x * c.inverse_scale_factor()) else { return };
     let k = 1.0 - (-time.delta_secs() * 14.0).exp();
     for (strip, mut node) in &mut strips {
         let size = if strip.row == Row::Library { CARD } else { RECENT_CARD };
-        let target = ROW_LEFT - strip.index as f32 * (size + CARD_GAP);
+        let target = scroll_target(strip.index, size, width);
         let Val::Px(current) = node.left else {
             node.left = px(target);
             continue;
@@ -447,6 +493,13 @@ fn scroll_rows(time: Res<Time<Real>>, mut strips: Query<(&RowStrip, &mut Node)>)
             node.left = px(target);
         }
     }
+}
+
+/// Row offset that keeps card `index` fully on screen, scrolling as little as possible.
+fn scroll_target(index: usize, card: f32, screen_width: f32) -> f32 {
+    let right_edge = ROW_LEFT + (index as f32 + 1.0) * (card + CARD_GAP);
+    let overflow = right_edge - (screen_width - ROW_LEFT);
+    if overflow > 0.0 { ROW_LEFT - overflow } else { ROW_LEFT }
 }
 
 fn on_activate(
@@ -681,6 +734,16 @@ target_fps = 60
         )
         .unwrap();
         assert_eq!(badges(&m), ["60 FPS", "1\u{2013}2 Players", "DualSense \u{00B7} Switch Pro"]);
+    }
+
+    #[test]
+    fn rows_scroll_only_when_needed() {
+        assert_eq!(scroll_target(0, CARD, 1920.0), ROW_LEFT);
+        assert_eq!(scroll_target(4, CARD, 1920.0), ROW_LEFT);
+        let t = scroll_target(9, CARD, 1920.0);
+        assert!(t < ROW_LEFT);
+        // The focused card's right edge lands at the right margin.
+        assert!((t + 10.0 * (CARD + CARD_GAP) - (1920.0 - ROW_LEFT)).abs() < 1e-3);
     }
 
     #[test]

@@ -9,6 +9,7 @@ use bevy::{
     platform::collections::HashMap,
     prelude::*,
     tasks::{IoTaskPool, Task, block_on, futures_lite::future::poll_once},
+    ui::widget::NodeImageMode,
 };
 
 pub struct ArtPlugin;
@@ -72,7 +73,7 @@ fn decode(path: &Path) -> Result<Image, String> {
 /// An `ImageNode` that shows a package image once it's loaded, and a flat colour until
 /// then (or if the file is missing or broken).
 #[derive(Component, Clone, Debug)]
-#[require(ImageNode)]
+#[require(ImageNode = ImageNode { image_mode: NodeImageMode::Stretch, ..default() }, BackgroundColor)]
 pub struct ArtSlot {
     pub path: Option<PathBuf>,
     pub placeholder: Color,
@@ -113,8 +114,8 @@ fn poll_art(mut cache: ResMut<ArtCache>, mut images: ResMut<Assets<Image>>) {
     }
 }
 
-fn apply_art(mut cache: ResMut<ArtCache>, mut slots: Query<(&mut ArtSlot, &mut ImageNode)>) {
-    for (mut slot, mut node) in &mut slots {
+fn apply_art(mut cache: ResMut<ArtCache>, mut slots: Query<(&mut ArtSlot, &mut ImageNode, &mut BackgroundColor)>) {
+    for (mut slot, mut node, mut bg) in &mut slots {
         if slot.applied {
             continue;
         }
@@ -126,16 +127,16 @@ fn apply_art(mut cache: ResMut<ArtCache>, mut slots: Query<(&mut ArtSlot, &mut I
             Lookup::Ready(handle) => {
                 node.image = handle;
                 node.color = slot.tint;
+                bg.0 = Color::NONE;
                 slot.applied = true;
             }
-            Lookup::Pending => {
+            // Placeholder as a background colour: an empty image would keep a square aspect.
+            other => {
                 node.image = Handle::default();
-                node.color = slot.placeholder;
-            }
-            Lookup::Failed => {
-                node.image = Handle::default();
-                node.color = slot.placeholder;
-                slot.applied = true;
+                node.color = Color::NONE;
+                bg.0 = slot.placeholder;
+                // Keep checking while it loads; stop once it has failed.
+                slot.applied = matches!(other, Lookup::Failed);
             }
         }
     }

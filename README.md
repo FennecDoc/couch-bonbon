@@ -6,7 +6,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 - Decisions (override the spec): [`docs/DECISIONS.md`](docs/DECISIONS.md)
 - Phase plans: [`docs/plans/`](docs/plans/)
 - Package manifest reference: [`docs/MANIFEST.md`](docs/MANIFEST.md)
-- Phase 1 digest: [`docs/Phase-1-Digest.pdf`](docs/Phase-1-Digest.pdf) · Phase 1 + 2 test guide: [`docs/Phase-2-Digest.pdf`](docs/Phase-2-Digest.pdf)
+- Phase 1 digest: [`docs/Phase-1-Digest.pdf`](docs/Phase-1-Digest.pdf) · Phase 1 + 2 test guide: [`docs/Phase-2-Digest.pdf`](docs/Phase-2-Digest.pdf) · Phases 1–3 test guide: [`docs/Phase-3-Digest.pdf`](docs/Phase-3-Digest.pdf)
 
 ## Workspace
 
@@ -14,22 +14,23 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 |---|---|
 | `crates/couch_contract` | Bevy-free contract: `manifest.toml`, `comfort.toml`, platform paths, `COUCH_LAUNCH` protocol |
 | `crates/couch_core` | Bevy runtime plugin used by every game and the launcher |
-| `crates/couch_launcher` | The launcher (placeholder until Phase 3) |
-| `apps/comfort_lab` | Phase 1 demo: TV display, controller prompts, comfort filters |
+| `crates/couch_launcher` | The 10-foot launcher: finds game packages, library carousel, starts games as separate processes |
+| `apps/comfort_lab` | Phase 1 demo, now also a game package: TV display, controller prompts, comfort filters |
 | `apps/bonbon_rover` | Phase 2 game package: a 1–2 player arena game (source + `package/manifest.toml`) |
-| `xtask` | `cargo xtask package / self-check / smoke` — assemble and verify game packages |
+| `xtask` | `cargo xtask package / self-check / smoke / bundle / check-bundle` — assemble and verify packages and the bundle |
 
 ## Running on the Windows 10 TV laptop
 
 ### Option A — download the CI build
-1. On GitHub, open **Actions → CI**, pick the latest green run on the branch, and download:
-   - `bonbon-rover-windows-x64` — the Bonbon Rover game package (Phase 2);
-   - `couch-bonbon-windows-x64` — Comfort Lab (Phase 1).
-2. Unzip each anywhere. Comfort Lab: double-click `comfort_lab.exe`. Bonbon Rover: open the
-   unzipped folder and double-click `bin\bonbon_rover.exe` (keep the folder together: the game
-   reads `manifest.toml` and `assets\` from it).
-3. Optional check without the TV: in PowerShell, `.\bin\bonbon_rover.exe --self-check` prints a
-   pass/fail report of the package, comfort file and save folder.
+1. On GitHub, open **Actions → CI**, pick the latest green run on the branch, and download
+   `couch-bonbon-windows-x64`: the launcher plus both games (Bonbon Rover, Comfort Lab).
+2. Unzip it anywhere and keep the folder together. Double-click **`couch_launcher.exe`**.
+   (The games are in `games\`; each can still be started on its own from its `bin\` folder.)
+3. Optional checks without the TV, in PowerShell inside the folder:
+   - `.\couch_launcher.exe --self-check > check.txt` lists the games it found;
+   - `.\couch_launcher.exe --check-launch > check.txt` starts each game the way the launcher
+     does (in check mode, no window) and reports whether it started correctly.
+   (The release launcher has no console window, so redirect its output to a file to read it.)
 
 ### Option B — build from source
 1. Install Rust from <https://rustup.rs> (accept the default MSVC toolchain; it installs the Visual Studio C++ Build Tools if missing).
@@ -37,8 +38,8 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
    ```powershell
    git clone https://github.com/FennecDoc/couch-bonbon
    cd couch-bonbon
-   cargo run --release -p comfort_lab
-   cargo xtask package bonbon_rover     # → dist\packages\bonbon_rover\
+   cargo xtask bundle                   # → dist\couch_bonbon\ (launcher + games)
+   .\dist\couch_bonbon\couch_launcher.exe
    ```
    The first build takes 10–20 minutes (Bevy is large); later builds are quick.
 
@@ -54,6 +55,20 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 - Comfort settings are saved to `%APPDATA%\couch_bonbon\config\comfort.toml`; a session log is written to `%APPDATA%\couch_bonbon\saves\comfort_lab\logs\couch.log`.
 - Debug builds only: keyboard fallback (arrows/WASD, Enter, Backspace, Esc, Tab, Q/E, F3).
 
+### The launcher
+- Opens fullscreen with your games in a row at the bottom and the focused game's picture,
+  description and badges above. **Left/Right** pick a game, **Cross / B / A** plays it.
+- Games you've played appear in **Recently played** above the library (Up/Down moves between rows).
+- **Options / +**: the same comfort & settings menu as in the games, plus a **System** panel
+  (display, versions, the folders it looks in) and a live stick view showing the deadzone.
+- **Circle / A / B** (right button) on the library asks whether to quit.
+- While a game runs the launcher waits in the background and ignores the controllers. When the
+  game ends it comes back to the front; settings changed in the game are picked up. If a game
+  crashes or can't start, a notice says so and where its log is
+  (`%APPDATA%\couch_bonbon\saves\launcher\logs\games\<game>-last.log`).
+- More games: put a package folder (with `manifest.toml`) in `%APPDATA%\couch_bonbon\packages\`.
+  Games that are broken or need a newer launcher are shown greyed out with the reason.
+
 ### Bonbon Rover
 - **Title:** press the bottom button (Cross / B / A) to play.
 - **Who's playing?** Each controller presses the bottom button to join, pushes left or right to
@@ -68,7 +83,7 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
   The diagnostics overlay now also shows frame pacing (median / 99% / worst frame time, late frames).
 
 ### Please report back (hardware sign-off)
-See `docs/Phase-2-Digest.pdf` for the full combined Phase 1 + 2 checklist.
+See `docs/Phase-3-Digest.pdf` for the full combined Phases 1–3 checklist.
 1. Does it fill the TV at native resolution, without tearing or stutter?
 2. With a DualSense, then a Switch Pro: do the prompts switch to shapes/letters automatically? Which family does the diagnostics overlay show, and what vendor/product ids?
 3. Is the **bottom** face button "confirm" on both pads? (If Switch Pro A/B feel swapped, note it.)
@@ -82,6 +97,9 @@ See `docs/Phase-2-Digest.pdf` for the full combined Phase 1 + 2 checklist.
 cargo test --workspace
 cargo run -p comfort_lab -- --windowed
 cargo run -p bonbon_rover -- --windowed
+cargo run -p couch_launcher -- --windowed   # scans target/debug/games (empty) and the user packages folder
+cargo xtask bundle --debug                  # dist/couch_bonbon: launcher + games/ (use this to try the launcher)
+cargo xtask check-bundle dist/couch_bonbon  # launcher --self-check and --check-launch, clean data home
 cargo xtask package bonbon_rover            # assemble dist/packages/bonbon_rover
 cargo xtask self-check dist/packages/bonbon_rover
 xvfb-run -a cargo xtask smoke dist/packages/bonbon_rover             # read-only copy, clean env
@@ -91,6 +109,8 @@ xvfb-run -a cargo xtask smoke dist/packages/bonbon_rover --negative  # must dete
 Debug builds only: `COUCH_FAKE_PADS=playstation,nintendo` connects simulated controllers and
 `COUCH_SCRIPT="3 0 tap South; 5 1 axis LeftStickX 0.8"` drives them (see `crates/couch_core/src/script.rs`);
 `COUCH_AUTOSHOT_SECS=12` takes the screenshot after 12 s; `BONBON_ROUND_SECS` shortens rounds.
+The launcher removes these variables before starting a game; in debug builds
+`COUCH_CHILD_ENV="COUCH_AUTOSHOT=g.png;COUCH_AUTOSHOT_SECS=40"` passes chosen ones through.
 
 Linux needs `libudev-dev libasound2-dev libx11-dev libxkbcommon-x11-0 libwayland-dev pkg-config`.
 

@@ -88,3 +88,8 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 ## D-020 Phase 3 starts; hardware testing of Phases 1–3 combined
 - **Date:** 2026-12-10.
 - **Decision:** The owner asked to plan and build Phase 3 (launcher) before any hardware testing. Phases 1, 2 and 3 are tested together once Phase 3 is built; fixes from that test follow it. This supersedes D-016/D-019's "fixes go into Phase 3".
+
+## D-021 Console windows with the launcher (confirmed by owner)
+- **Date:** 2026-12-10.
+- **Decision:** The release launcher has no console window (`windows_subsystem = "windows"`); debug builds keep one. Games started by the launcher get no console (`CREATE_NO_WINDOW`); their output goes to `logs/games/<id>-last.log` in the launcher's data folder. Games run directly still show their console until after the first hardware pass (D-016).
+- **Why:** a visible console can be the window Windows activates when a game exits, which would leave the launcher without focus (and, with the Windows.Gaming.Input backend, possibly without controller input).

@@ -84,7 +84,10 @@ impl Plugin for HandoverPlugin {
 }
 
 fn track_focus(mut events: MessageReader<WindowFocused>, mut focus: ResMut<WindowHasFocus>) {
-    if let Some(e) = events.read().last() {
+    if let Some(e) = events.read().last()
+        && focus.0 != e.focused
+    {
+        info!("launcher window {} focus", if e.focused { "gained" } else { "lost" });
         focus.0 = e.focused;
     }
 }
