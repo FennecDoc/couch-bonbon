@@ -101,7 +101,7 @@ s.append(table([
 
 s.append(P("What was checked here (Linux, virtual screen, simulated controllers)", h))
 left = bullets([
-    "130 automated tests pass: archive safety (path tricks, reserved Windows names, zip bombs, symlinks, duplicate names), "
+    "131 automated tests pass: archive safety (path tricks, reserved Windows names, zip bombs, symlinks, duplicate names), "
     "unpack/update/remove, version matrix, crash messages, DLL import reader. Lint and style clean, also for Windows.",
     "End to end: Crash test in Comfort Lab → notice with the panic message → Try again restarts it; focus back in about 1 s. "
     "A <font name='Mono'>.couch</font> game unpacked and played; a damaged one greyed out.",
