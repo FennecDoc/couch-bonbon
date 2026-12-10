@@ -344,7 +344,11 @@ fn rebuild_library(
         }
         r.spawn((
             Node { margin: UiRect { left: px(ROW_LEFT), top: px(30), bottom: px(44), ..default() }, ..default() },
-            hint_bar(&[(CouchAction::Confirm, "Play"), (CouchAction::Pause, "Settings"), (CouchAction::Back, "Quit")]),
+            children![hint_bar(&[
+                (CouchAction::Confirm, "Play"),
+                (CouchAction::Pause, "Settings"),
+                (CouchAction::Back, "Quit")
+            ])],
         ));
     });
 }

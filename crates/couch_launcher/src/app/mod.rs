@@ -100,6 +100,9 @@ impl Plugin for LauncherPlugin {
             .insert_resource(Library::scan(roots))
             .insert_resource(LauncherData { paths, state, state_path })
             .add_plugins((art::ArtPlugin, handover::HandoverPlugin, library::LibraryPlugin))
+            .add_systems(Startup, |mut commands: Commands| {
+                commands.spawn(Camera2d);
+            })
             .add_systems(Update, update_system_lines);
     }
 }
