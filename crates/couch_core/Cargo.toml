@@ -1,0 +1,13 @@
+[package]
+name = "couch_core"
+description = "Couch Bonbon TV runtime: CouchCorePlugin for Bevy games and the launcher (display, input, comfort, TV UI kit)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy.workspace = true
+couch_contract.workspace = true
+
+[lints]
+workspace = true

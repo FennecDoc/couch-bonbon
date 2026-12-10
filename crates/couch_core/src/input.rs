@@ -1,0 +1,403 @@
+//! Controller normalisation: positional [`CouchAction`]s from any gamepad, controller
+//! family detection for glyphs, radial deadzones, and navigation repeat.
+//!
+//! Buttons are **positional** (D-008): Confirm is always the bottom face button
+//! (Cross on DualSense, B on Switch Pro, A on Xbox-style pads).
+
+use bevy::{
+    input::gamepad::{GamepadConnection, GamepadConnectionEvent},
+    math::CompassOctant,
+    platform::collections::HashSet,
+    prelude::*,
+};
+use couch_contract::{GlyphStyle, ResponseCurve};
+
+use crate::settings::Comfort;
+
+/// Platform-wide logical actions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CouchAction {
+    /// Bottom face button.
+    Confirm,
+    /// Right face button.
+    Back,
+    /// Left face button.
+    Alt,
+    /// Top face button.
+    Extra,
+    /// Start / Options / +.
+    Pause,
+    /// Select / Create / −.
+    Select,
+    /// Left shoulder.
+    TabLeft,
+    /// Right shoulder.
+    TabRight,
+}
+
+impl CouchAction {
+    pub const ALL: [CouchAction; 8] = [
+        CouchAction::Confirm,
+        CouchAction::Back,
+        CouchAction::Alt,
+        CouchAction::Extra,
+        CouchAction::Pause,
+        CouchAction::Select,
+        CouchAction::TabLeft,
+        CouchAction::TabRight,
+    ];
+
+    pub fn gamepad_button(self) -> GamepadButton {
+        match self {
+            CouchAction::Confirm => GamepadButton::South,
+            CouchAction::Back => GamepadButton::East,
+            CouchAction::Alt => GamepadButton::West,
+            CouchAction::Extra => GamepadButton::North,
+            CouchAction::Pause => GamepadButton::Start,
+            CouchAction::Select => GamepadButton::Select,
+            CouchAction::TabLeft => GamepadButton::LeftTrigger,
+            CouchAction::TabRight => GamepadButton::RightTrigger,
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    fn debug_keys(self) -> &'static [KeyCode] {
+        match self {
+            CouchAction::Confirm => &[KeyCode::Enter, KeyCode::Space],
+            CouchAction::Back => &[KeyCode::Backspace],
+            CouchAction::Alt => &[KeyCode::KeyX],
+            CouchAction::Extra => &[KeyCode::KeyY],
+            CouchAction::Pause => &[KeyCode::Escape, KeyCode::KeyP],
+            CouchAction::Select => &[KeyCode::Tab],
+            CouchAction::TabLeft => &[KeyCode::KeyQ],
+            CouchAction::TabRight => &[KeyCode::KeyE],
+        }
+    }
+}
+
+/// Which family of button labels to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ControllerFamily {
+    PlayStation,
+    Nintendo,
+    #[default]
+    Generic,
+}
+
+pub const SONY_VENDOR_ID: u16 = 0x054C;
+pub const NINTENDO_VENDOR_ID: u16 = 0x057E;
+
+/// Detect the controller family from USB vendor id, falling back to the device name
+/// (some backends do not report ids).
+pub fn detect_family(vendor_id: Option<u16>, name: &str) -> ControllerFamily {
+    match vendor_id {
+        Some(SONY_VENDOR_ID) => return ControllerFamily::PlayStation,
+        Some(NINTENDO_VENDOR_ID) => return ControllerFamily::Nintendo,
+        _ => {}
+    }
+    let n = name.to_ascii_lowercase();
+    if ["dualsense", "dualshock", "playstation", "ps5", "ps4", "sony", "wireless controller"]
+        .iter()
+        .any(|k| n.contains(k))
+    {
+        ControllerFamily::PlayStation
+    } else if ["nintendo", "switch", "pro controller", "joy-con"].iter().any(|k| n.contains(k)) {
+        ControllerFamily::Nintendo
+    } else {
+        ControllerFamily::Generic
+    }
+}
+
+/// Resolve the glyph family: a manual style setting wins over detection.
+pub fn resolve_glyph_family(style: GlyphStyle, detected: ControllerFamily) -> ControllerFamily {
+    match style {
+        GlyphStyle::Auto => detected,
+        GlyphStyle::PlayStation => ControllerFamily::PlayStation,
+        GlyphStyle::Nintendo => ControllerFamily::Nintendo,
+        GlyphStyle::Generic => ControllerFamily::Generic,
+    }
+}
+
+/// Radial deadzone with response curve. Input magnitude <= `inner` maps to zero,
+/// >= `outer` to one; direction is preserved.
+pub fn apply_radial_deadzone(v: Vec2, inner: f32, outer: f32, curve: ResponseCurve) -> Vec2 {
+    let m = v.length();
+    if !m.is_finite() || m <= inner || outer <= inner {
+        return Vec2::ZERO;
+    }
+    let t = ((m - inner) / (outer - inner)).clamp(0.0, 1.0);
+    let t = match curve {
+        ResponseCurve::Linear => t,
+        ResponseCurve::Exponential => t * t,
+    };
+    v / m * t
+}
+
+/// Information about a connected gamepad.
+#[derive(Clone, Debug)]
+pub struct PadInfo {
+    pub entity: Entity,
+    pub name: String,
+    pub vendor_id: Option<u16>,
+    pub product_id: Option<u16>,
+    pub family: ControllerFamily,
+}
+
+const NAV_THRESHOLD: f32 = 0.5;
+const NAV_INITIAL_DELAY: f32 = 0.40;
+const NAV_REPEAT: f32 = 0.11;
+
+/// Normalised input for the current frame. Read this instead of raw gamepads for UI.
+#[derive(Resource, Default, Debug)]
+pub struct CouchInput {
+    just_pressed: HashSet<CouchAction>,
+    pressed: HashSet<CouchAction>,
+    /// Navigation step fired this frame (initial press or hold-repeat).
+    nav: Option<CompassOctant>,
+    nav_held: Option<CompassOctant>,
+    nav_timer: f32,
+    /// Left stick of the active pad after deadzone/curve.
+    pub move_stick: Vec2,
+    /// Right stick of the active pad after deadzone/curve.
+    pub look_stick: Vec2,
+    /// Pad that most recently produced input.
+    pub active_pad: Option<Entity>,
+    pub detected_family: ControllerFamily,
+    /// Family used for button prompts (manual override applied).
+    pub glyph_family: ControllerFamily,
+    pub pads: Vec<PadInfo>,
+    /// Last raw button pressed, for diagnostics.
+    pub last_raw: Option<String>,
+}
+
+impl CouchInput {
+    pub fn just_pressed(&self, action: CouchAction) -> bool {
+        self.just_pressed.contains(&action)
+    }
+    pub fn pressed(&self, action: CouchAction) -> bool {
+        self.pressed.contains(&action)
+    }
+    pub fn nav(&self) -> Option<CompassOctant> {
+        self.nav
+    }
+    /// Consume an action so later systems this frame do not also react to it.
+    pub fn consume(&mut self, action: CouchAction) {
+        self.just_pressed.remove(&action);
+    }
+    pub fn consume_nav(&mut self) {
+        self.nav = None;
+    }
+    /// Inject an action (tests, scripted demos).
+    pub fn inject(&mut self, action: CouchAction) {
+        self.just_pressed.insert(action);
+    }
+    pub fn inject_nav(&mut self, dir: CompassOctant) {
+        self.nav = Some(dir);
+    }
+}
+
+fn to_octant(v: Vec2) -> Option<CompassOctant> {
+    if v.length() < NAV_THRESHOLD {
+        return None;
+    }
+    // 4-way navigation: pick the dominant axis.
+    Some(if v.x.abs() > v.y.abs() {
+        if v.x > 0.0 { CompassOctant::East } else { CompassOctant::West }
+    } else if v.y > 0.0 {
+        CompassOctant::North
+    } else {
+        CompassOctant::South
+    })
+}
+
+pub(crate) fn track_pads(mut events: MessageReader<GamepadConnectionEvent>, mut input: ResMut<CouchInput>) {
+    for ev in events.read() {
+        match &ev.connection {
+            GamepadConnection::Connected { name, vendor_id, product_id } => {
+                let family = detect_family(*vendor_id, name);
+                info!(
+                    "gamepad connected: {name:?} vendor={:?} product={:?} family={family:?}",
+                    vendor_id.map(|v| format!("{v:04x}")),
+                    product_id.map(|v| format!("{v:04x}"))
+                );
+                input.pads.retain(|p| p.entity != ev.gamepad);
+                input.pads.push(PadInfo {
+                    entity: ev.gamepad,
+                    name: name.clone(),
+                    vendor_id: *vendor_id,
+                    product_id: *product_id,
+                    family,
+                });
+                if input.active_pad.is_none() {
+                    input.active_pad = Some(ev.gamepad);
+                    input.detected_family = family;
+                }
+            }
+            GamepadConnection::Disconnected => {
+                info!("gamepad disconnected: {}", ev.gamepad);
+                input.pads.retain(|p| p.entity != ev.gamepad);
+                if input.active_pad == Some(ev.gamepad) {
+                    input.active_pad = input.pads.first().map(|p| p.entity);
+                    input.detected_family = input.pads.first().map(|p| p.family).unwrap_or_default();
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn update_couch_input(
+    mut input: ResMut<CouchInput>,
+    gamepads: Query<(Entity, &Gamepad)>,
+    #[cfg(debug_assertions)] keys: Res<ButtonInput<KeyCode>>,
+    comfort: Res<Comfort>,
+    time: Res<Time<Real>>,
+) {
+    let input = &mut *input;
+    input.just_pressed.clear();
+    input.pressed.clear();
+    input.nav = None;
+
+    let dz = &comfort.settings.input;
+
+    // The pad that pressed anything this frame becomes active.
+    for (entity, pad) in &gamepads {
+        if let Some(button) = pad.get_just_pressed().next() {
+            input.last_raw = Some(format!("{button:?}"));
+            if input.active_pad != Some(entity) {
+                input.active_pad = Some(entity);
+                if let Some(info) = input.pads.iter().find(|p| p.entity == entity) {
+                    input.detected_family = info.family;
+                }
+            }
+        }
+    }
+
+    let mut dir_vec = Vec2::ZERO;
+    for (entity, pad) in &gamepads {
+        for action in CouchAction::ALL {
+            let b = action.gamepad_button();
+            if pad.just_pressed(b) {
+                input.just_pressed.insert(action);
+            }
+            if pad.pressed(b) {
+                input.pressed.insert(action);
+            }
+        }
+        let stick = apply_radial_deadzone(
+            Vec2::new(
+                pad.get_unclamped(GamepadAxis::LeftStickX).unwrap_or(0.0),
+                pad.get_unclamped(GamepadAxis::LeftStickY).unwrap_or(0.0),
+            ),
+            dz.inner_deadzone,
+            dz.outer_deadzone,
+            dz.response_curve,
+        );
+        let dpad = pad.dpad();
+        let combined = if dpad != Vec2::ZERO { dpad } else { stick };
+        if combined.length() > dir_vec.length() {
+            dir_vec = combined;
+        }
+        if Some(entity) == input.active_pad {
+            input.move_stick = stick;
+            input.look_stick = apply_radial_deadzone(
+                Vec2::new(
+                    pad.get_unclamped(GamepadAxis::RightStickX).unwrap_or(0.0),
+                    pad.get_unclamped(GamepadAxis::RightStickY).unwrap_or(0.0),
+                ),
+                dz.inner_deadzone,
+                dz.outer_deadzone,
+                dz.response_curve,
+            );
+        }
+    }
+    if input.active_pad.is_none() {
+        input.move_stick = Vec2::ZERO;
+        input.look_stick = Vec2::ZERO;
+    }
+
+    // Development-only keyboard fallback (D-002).
+    #[cfg(debug_assertions)]
+    {
+        for action in CouchAction::ALL {
+            if action.debug_keys().iter().any(|k| keys.just_pressed(*k)) {
+                input.just_pressed.insert(action);
+                input.last_raw = Some(format!("keyboard {action:?}"));
+            }
+            if action.debug_keys().iter().any(|k| keys.pressed(*k)) {
+                input.pressed.insert(action);
+            }
+        }
+        let k = |a: KeyCode, b: KeyCode| (keys.pressed(a) || keys.pressed(b)) as i32 as f32;
+        let kv = Vec2::new(
+            k(KeyCode::ArrowRight, KeyCode::KeyD) - k(KeyCode::ArrowLeft, KeyCode::KeyA),
+            k(KeyCode::ArrowUp, KeyCode::KeyW) - k(KeyCode::ArrowDown, KeyCode::KeyS),
+        );
+        if kv != Vec2::ZERO {
+            dir_vec = kv;
+        }
+    }
+
+    // Navigation with hold-to-repeat.
+    let held = to_octant(dir_vec);
+    let dt = time.delta_secs();
+    if held != input.nav_held {
+        input.nav_held = held;
+        input.nav = held;
+        input.nav_timer = NAV_INITIAL_DELAY;
+    } else if held.is_some() {
+        input.nav_timer -= dt;
+        if input.nav_timer <= 0.0 {
+            input.nav = held;
+            input.nav_timer = NAV_REPEAT;
+        }
+    }
+
+    input.glyph_family = resolve_glyph_family(dz.glyph_style, input.detected_family);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn family_from_vendor_and_name() {
+        assert_eq!(detect_family(Some(0x054C), ""), ControllerFamily::PlayStation);
+        assert_eq!(detect_family(Some(0x057E), ""), ControllerFamily::Nintendo);
+        assert_eq!(detect_family(None, "DualSense Wireless Controller"), ControllerFamily::PlayStation);
+        assert_eq!(detect_family(None, "Nintendo Switch Pro Controller"), ControllerFamily::Nintendo);
+        assert_eq!(detect_family(Some(0x045E), "Xbox Controller"), ControllerFamily::Generic);
+        assert_eq!(detect_family(None, ""), ControllerFamily::Generic);
+    }
+
+    #[test]
+    fn manual_glyph_style_overrides_detection() {
+        assert_eq!(resolve_glyph_family(GlyphStyle::Auto, ControllerFamily::Nintendo), ControllerFamily::Nintendo);
+        assert_eq!(
+            resolve_glyph_family(GlyphStyle::PlayStation, ControllerFamily::Nintendo),
+            ControllerFamily::PlayStation
+        );
+    }
+
+    #[test]
+    fn radial_deadzone() {
+        let lin = ResponseCurve::Linear;
+        assert_eq!(apply_radial_deadzone(Vec2::new(0.1, 0.0), 0.15, 0.95, lin), Vec2::ZERO);
+        let full = apply_radial_deadzone(Vec2::new(0.0, 1.0), 0.15, 0.95, lin);
+        assert!((full.length() - 1.0).abs() < 1e-6);
+        let mid = apply_radial_deadzone(Vec2::new(0.55, 0.0), 0.15, 0.95, lin);
+        assert!((mid.x - 0.5).abs() < 1e-5);
+        let exp = apply_radial_deadzone(Vec2::new(0.55, 0.0), 0.15, 0.95, ResponseCurve::Exponential);
+        assert!((exp.x - 0.25).abs() < 1e-5);
+        // Direction preserved for diagonals.
+        let d = apply_radial_deadzone(Vec2::new(0.6, 0.6), 0.1, 0.9, lin);
+        assert!((d.x - d.y).abs() < 1e-6);
+        assert_eq!(apply_radial_deadzone(Vec2::NAN, 0.1, 0.9, lin), Vec2::ZERO);
+    }
+
+    #[test]
+    fn octant_is_four_way() {
+        assert_eq!(to_octant(Vec2::new(0.9, 0.3)), Some(CompassOctant::East));
+        assert_eq!(to_octant(Vec2::new(-0.2, -0.8)), Some(CompassOctant::South));
+        assert_eq!(to_octant(Vec2::new(0.1, 0.1)), None);
+    }
+}

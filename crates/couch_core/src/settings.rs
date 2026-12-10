@@ -1,0 +1,113 @@
+//! Session bootstrap (launch context, paths) and the live [`Comfort`] resource.
+
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use couch_contract::{ComfortSettings, CouchPaths, LaunchContext};
+
+/// How this process was started and where it must keep its files.
+#[derive(Resource, Clone, Debug)]
+pub struct CouchSession {
+    /// Present when started by the launcher.
+    pub launch: Option<LaunchContext>,
+    pub comfort_path: PathBuf,
+    /// Where this game must store saves, logs and keymaps.
+    pub save_dir: PathBuf,
+    pub logs_dir: PathBuf,
+    /// `--windowed` / `COUCH_WINDOWED=1`: run in a desktop window (development).
+    pub windowed: bool,
+    /// Problems found while starting (shown in diagnostics and logged).
+    pub warnings: Vec<String>,
+}
+
+impl CouchSession {
+    pub fn launched_by_launcher(&self) -> bool {
+        self.launch.is_some()
+    }
+}
+
+/// Live comfort settings. Mutate through `ResMut<Comfort>`; changes are persisted
+/// to `comfort.toml` shortly after the last edit.
+#[derive(Resource, Clone, Debug)]
+pub struct Comfort {
+    pub settings: ComfortSettings,
+}
+
+/// Bootstrap result used to configure the window before Bevy starts.
+pub struct Boot {
+    pub session: CouchSession,
+    pub comfort: ComfortSettings,
+}
+
+pub(crate) fn boot(save_namespace: &str) -> Boot {
+    let mut warnings = Vec::new();
+    let args: Vec<String> = std::env::args().collect();
+    let windowed = args.iter().any(|a| a == "--windowed")
+        || std::env::var("COUCH_WINDOWED").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+
+    let launch = match LaunchContext::from_env() {
+        Ok(l) => l,
+        Err(e) => {
+            warnings.push(format!("ignoring launch context: {e}"));
+            None
+        }
+    };
+
+    let paths = CouchPaths::discover().unwrap_or_else(|e| {
+        warnings.push(format!("{e}; using ./couch_bonbon_data"));
+        CouchPaths::portable(&PathBuf::from("couch_bonbon_data"))
+    });
+
+    let (comfort_path, save_dir) = match &launch {
+        Some(l) => (l.comfort_path.clone(), l.save_dir.clone()),
+        None => (paths.comfort_file(), paths.save_dir(save_namespace)),
+    };
+    let logs_dir = save_dir.join("logs");
+
+    let outcome = ComfortSettings::load(&comfort_path);
+    warnings.extend(outcome.warning);
+    if let Err(e) = std::fs::create_dir_all(&save_dir) {
+        warnings.push(format!("could not create save dir {}: {e}", save_dir.display()));
+    }
+
+    Boot {
+        session: CouchSession { launch, comfort_path, save_dir, logs_dir, windowed, warnings },
+        comfort: outcome.settings,
+    }
+}
+
+/// Debounce for writing `comfort.toml`.
+const SAVE_DELAY_SECS: f32 = 0.75;
+
+#[derive(Resource, Default)]
+pub(crate) struct PendingSave {
+    since: Option<f32>,
+}
+
+pub(crate) fn persist_comfort(
+    mut comfort: ResMut<Comfort>,
+    session: Res<CouchSession>,
+    time: Res<Time<Real>>,
+    mut pending: ResMut<PendingSave>,
+    mut exit: MessageReader<AppExit>,
+) {
+    let now = time.elapsed_secs();
+    if comfort.is_changed() && !comfort.is_added() {
+        // Keep values in range no matter who changed them.
+        let clamped = comfort.settings.clone().clamped();
+        if clamped != comfort.settings {
+            comfort.bypass_change_detection().settings = clamped;
+        }
+        pending.since = Some(now);
+    }
+    let exiting = exit.read().count() > 0;
+    if let Some(since) = pending.since
+        && (exiting || now - since >= SAVE_DELAY_SECS)
+    {
+        pending.since = None;
+        match comfort.settings.save(&session.comfort_path) {
+            Ok(()) => info!("saved comfort settings to {}", session.comfort_path.display()),
+            Err(e) => warn!("could not save comfort settings: {e}"),
+        }
+    }
+}

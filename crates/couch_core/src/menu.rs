@@ -1,0 +1,416 @@
+//! In-game pause & comfort menu (D-003). Provided by `CouchCorePlugin` to every game:
+//! the Pause button opens it, changes apply live and are saved to `comfort.toml`.
+
+use bevy::prelude::*;
+use couch_contract::{ComfortSettings, GlyphStyle, PresentModePref, ResponseCurve, comfort::limits};
+
+use crate::input::{CouchAction, CouchInput};
+use crate::settings::{Comfort, CouchSession};
+use crate::ui::{
+    Activate, Adjust, Adjustable, CouchFonts, FocusOrder, Focusable, ModalScope, bold_text, hint_bar, item_node, text,
+    theme,
+};
+
+/// Whether the pause menu is open. Games should pause gameplay while this is `true`.
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CouchPaused(pub bool);
+
+/// Set by games to stop the Pause button from opening the menu (e.g. during a cutscene).
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct MenuBlocked(pub bool);
+
+#[derive(Component)]
+struct MenuRoot;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingKey {
+    UiScale,
+    Gamma,
+    BrightnessCap,
+    NightDim,
+    BlueLight,
+    PresentMode,
+    BloomCeiling,
+    ReduceShake,
+    SuppressFlashes,
+    GlyphStyle,
+    Deadzone,
+    ResponseCurve,
+}
+
+impl SettingKey {
+    const DISPLAY: [SettingKey; 6] = [
+        SettingKey::UiScale,
+        SettingKey::Gamma,
+        SettingKey::BrightnessCap,
+        SettingKey::NightDim,
+        SettingKey::BlueLight,
+        SettingKey::PresentMode,
+    ];
+    const OTHER: [SettingKey; 6] = [
+        SettingKey::GlyphStyle,
+        SettingKey::Deadzone,
+        SettingKey::ResponseCurve,
+        SettingKey::ReduceShake,
+        SettingKey::SuppressFlashes,
+        SettingKey::BloomCeiling,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SettingKey::UiScale => "Text & UI size",
+            SettingKey::Gamma => "Gamma",
+            SettingKey::BrightnessCap => "Brightness limit",
+            SettingKey::NightDim => "Night dimming",
+            SettingKey::BlueLight => "Blue-light filter",
+            SettingKey::PresentMode => "V-Sync",
+            SettingKey::BloomCeiling => "Glow limit",
+            SettingKey::ReduceShake => "Reduce camera shake",
+            SettingKey::SuppressFlashes => "Reduce flashing",
+            SettingKey::GlyphStyle => "Button prompts",
+            SettingKey::Deadzone => "Stick deadzone",
+            SettingKey::ResponseCurve => "Stick response",
+        }
+    }
+
+    pub fn value_text(self, s: &ComfortSettings) -> String {
+        let pct = |v: f32| format!("{:.0}%", v * 100.0);
+        let on_off = |b: bool| if b { "On" } else { "Off" }.to_string();
+        match self {
+            SettingKey::UiScale => pct(s.ui_scale),
+            SettingKey::Gamma => format!("{:.2}", s.gamma),
+            SettingKey::BrightnessCap => pct(s.brightness_cap),
+            SettingKey::NightDim => {
+                if s.night_dim <= 0.0 {
+                    "Off".into()
+                } else {
+                    pct(s.night_dim)
+                }
+            }
+            SettingKey::BlueLight => {
+                if s.blue_light <= 0.0 {
+                    "Off".into()
+                } else {
+                    pct(s.blue_light)
+                }
+            }
+            SettingKey::PresentMode => match s.display.present_mode {
+                PresentModePref::Fifo => "Standard".into(),
+                PresentModePref::Mailbox => "Low latency".into(),
+            },
+            SettingKey::BloomCeiling => pct(s.flags.bloom_ceiling),
+            SettingKey::ReduceShake => on_off(s.flags.reduce_camera_shake),
+            SettingKey::SuppressFlashes => on_off(s.flags.suppress_flashes),
+            SettingKey::GlyphStyle => match s.input.glyph_style {
+                GlyphStyle::Auto => "Automatic".into(),
+                GlyphStyle::PlayStation => "PlayStation".into(),
+                GlyphStyle::Nintendo => "Nintendo".into(),
+                GlyphStyle::Generic => "Generic".into(),
+            },
+            SettingKey::Deadzone => pct(s.input.inner_deadzone),
+            SettingKey::ResponseCurve => match s.input.response_curve {
+                ResponseCurve::Linear => "Linear".into(),
+                ResponseCurve::Exponential => "Precise".into(),
+            },
+        }
+    }
+
+    /// Change the setting by `delta` steps (negative = left).
+    pub fn adjust(self, s: &mut ComfortSettings, delta: i32) {
+        let d = delta as f32;
+        let step = |v: &mut f32, step: f32, (lo, hi): (f32, f32)| {
+            *v = ((*v + step * d) / step).round() * step;
+            *v = v.clamp(lo, hi);
+        };
+        match self {
+            SettingKey::UiScale => step(&mut s.ui_scale, 0.05, limits::UI_SCALE),
+            SettingKey::Gamma => step(&mut s.gamma, 0.05, limits::GAMMA),
+            SettingKey::BrightnessCap => step(&mut s.brightness_cap, 0.05, limits::BRIGHTNESS_CAP),
+            SettingKey::NightDim => step(&mut s.night_dim, 0.05, limits::NIGHT_DIM),
+            SettingKey::BlueLight => step(&mut s.blue_light, 0.1, limits::BLUE_LIGHT),
+            SettingKey::BloomCeiling => step(&mut s.flags.bloom_ceiling, 0.1, limits::BLOOM_CEILING),
+            SettingKey::Deadzone => step(&mut s.input.inner_deadzone, 0.02, (0.0, 0.4)),
+            SettingKey::PresentMode => {
+                s.display.present_mode = match s.display.present_mode {
+                    PresentModePref::Fifo => PresentModePref::Mailbox,
+                    PresentModePref::Mailbox => PresentModePref::Fifo,
+                }
+            }
+            SettingKey::ReduceShake => s.flags.reduce_camera_shake = !s.flags.reduce_camera_shake,
+            SettingKey::SuppressFlashes => s.flags.suppress_flashes = !s.flags.suppress_flashes,
+            SettingKey::ResponseCurve => {
+                s.input.response_curve = match s.input.response_curve {
+                    ResponseCurve::Linear => ResponseCurve::Exponential,
+                    ResponseCurve::Exponential => ResponseCurve::Linear,
+                }
+            }
+            SettingKey::GlyphStyle => {
+                const ORDER: [GlyphStyle; 4] =
+                    [GlyphStyle::Auto, GlyphStyle::PlayStation, GlyphStyle::Nintendo, GlyphStyle::Generic];
+                let i = ORDER.iter().position(|g| *g == s.input.glyph_style).unwrap_or(0) as i32;
+                s.input.glyph_style = ORDER[(i + delta).rem_euclid(ORDER.len() as i32) as usize];
+            }
+        }
+    }
+}
+
+#[derive(Component, Clone, Copy)]
+struct SettingRow(SettingKey);
+
+#[derive(Component, Clone, Copy)]
+struct SettingValue(SettingKey);
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum MenuButton {
+    Resume,
+    Reset,
+    Quit,
+}
+
+pub(crate) struct MenuPlugin;
+
+impl Plugin for MenuPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<CouchPaused>()
+            .init_resource::<MenuBlocked>()
+            .add_systems(PreUpdate, toggle_menu.after(crate::CouchSystems::Input).before(crate::ui::UiNavSystems))
+            .add_systems(Update, refresh_values)
+            .add_observer(on_adjust)
+            .add_observer(on_activate);
+    }
+}
+
+/// Open the pause menu programmatically.
+pub fn open_menu(paused: &mut CouchPaused) {
+    paused.0 = true;
+}
+
+fn toggle_menu(
+    mut commands: Commands,
+    mut input: ResMut<CouchInput>,
+    mut paused: ResMut<CouchPaused>,
+    blocked: Res<MenuBlocked>,
+    roots: Query<Entity, With<MenuRoot>>,
+    mut scope: ResMut<ModalScope>,
+    fonts: Res<CouchFonts>,
+    comfort: Res<Comfort>,
+    session: Res<CouchSession>,
+) {
+    let open = !roots.is_empty();
+    if open && (input.just_pressed(CouchAction::Pause) || input.just_pressed(CouchAction::Back)) {
+        input.consume(CouchAction::Pause);
+        input.consume(CouchAction::Back);
+        paused.0 = false;
+    } else if !open && input.just_pressed(CouchAction::Pause) && !blocked.0 {
+        input.consume(CouchAction::Pause);
+        paused.0 = true;
+    }
+    match (paused.0, open) {
+        (true, false) => {
+            let root = spawn_menu(&mut commands, &fonts, &comfort.settings, &session);
+            scope.0 = Some(root);
+        }
+        (false, true) => {
+            for e in &roots {
+                commands.entity(e).despawn();
+            }
+            scope.0 = None;
+        }
+        _ => {}
+    }
+}
+
+fn setting_row(key: SettingKey, settings: &ComfortSettings, first: bool) -> impl Bundle {
+    (
+        Focusable,
+        Adjustable,
+        SettingRow(key),
+        FocusOrder(if first { -1 } else { 0 }),
+        Node { justify_content: JustifyContent::SpaceBetween, width: percent(100), ..item_node() },
+        BackgroundColor(theme::BG_ITEM),
+        children![
+            text(key.label(), theme::FONT_BODY, theme::TEXT),
+            (
+                Node { align_items: AlignItems::Center, column_gap: px(14), ..default() },
+                children![
+                    text("\u{2039}", theme::FONT_BODY, theme::TEXT_DIM),
+                    (SettingValue(key), text(key.value_text(settings), theme::FONT_BODY, theme::ACCENT)),
+                    text("\u{203A}", theme::FONT_BODY, theme::TEXT_DIM),
+                ]
+            ),
+        ],
+    )
+}
+
+fn column(
+    title: &'static str,
+    keys: &[SettingKey],
+    settings: &ComfortSettings,
+    first: bool,
+    fonts: &CouchFonts,
+) -> impl Bundle {
+    let rows: Vec<_> = keys.iter().enumerate().map(|(i, k)| setting_row(*k, settings, first && i == 0)).collect();
+    (
+        Node { flex_direction: FlexDirection::Column, row_gap: px(12), flex_basis: px(0), flex_grow: 1.0, ..default() },
+        Children::spawn((
+            Spawn(bold_text(title, theme::FONT_BODY, theme::TEXT_DIM, fonts)),
+            SpawnIter(rows.into_iter()),
+        )),
+    )
+}
+
+fn menu_button(kind: MenuButton, label: String) -> impl Bundle {
+    (
+        Focusable,
+        kind,
+        Node { justify_content: JustifyContent::Center, min_width: px(280), ..item_node() },
+        BackgroundColor(theme::BG_ITEM),
+        children![text(label, theme::FONT_BODY, theme::TEXT)],
+    )
+}
+
+fn spawn_menu(
+    commands: &mut Commands,
+    fonts: &CouchFonts,
+    settings: &ComfortSettings,
+    session: &CouchSession,
+) -> Entity {
+    let quit_label = if session.launched_by_launcher() { "Quit to Library" } else { "Quit Game" };
+    commands
+        .spawn((
+            MenuRoot,
+            GlobalZIndex(1000),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
+            children![(
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(28),
+                    padding: UiRect::all(px(48)),
+                    width: px(1500),
+                    border_radius: BorderRadius::all(px(24)),
+                    ..default()
+                },
+                BackgroundColor(theme::BG_PANEL),
+                children![
+                    bold_text("Paused \u{2014} Comfort & Settings", theme::FONT_TITLE, theme::TEXT, fonts),
+                    (
+                        Node { column_gap: px(40), width: percent(100), ..default() },
+                        children![
+                            column("Display & eye comfort", &SettingKey::DISPLAY, settings, true, fonts),
+                            column("Controls & accessibility", &SettingKey::OTHER, settings, false, fonts),
+                        ]
+                    ),
+                    (
+                        Node {
+                            column_gap: px(24),
+                            justify_content: JustifyContent::Center,
+                            width: percent(100),
+                            ..default()
+                        },
+                        children![
+                            menu_button(MenuButton::Resume, "Resume".into()),
+                            menu_button(MenuButton::Reset, "Reset to defaults".into()),
+                            menu_button(MenuButton::Quit, quit_label.into()),
+                        ]
+                    ),
+                    (
+                        Node { justify_content: JustifyContent::Center, width: percent(100), ..default() },
+                        children![hint_bar(&[(CouchAction::Confirm, "Select"), (CouchAction::Back, "Resume"),])]
+                    ),
+                ]
+            )],
+        ))
+        .id()
+}
+
+fn on_adjust(ev: On<Adjust>, rows: Query<&SettingRow>, mut comfort: ResMut<Comfort>) {
+    if let Ok(row) = rows.get(ev.entity) {
+        row.0.adjust(&mut comfort.settings, ev.delta);
+    }
+}
+
+fn on_activate(
+    ev: On<Activate>,
+    rows: Query<&SettingRow>,
+    buttons: Query<&MenuButton>,
+    mut comfort: ResMut<Comfort>,
+    mut paused: ResMut<CouchPaused>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if let Ok(row) = rows.get(ev.entity) {
+        row.0.adjust(&mut comfort.settings, 1);
+        return;
+    }
+    match buttons.get(ev.entity) {
+        Ok(MenuButton::Resume) => paused.0 = false,
+        Ok(MenuButton::Reset) => {
+            // Keep the chosen monitor; reset everything else.
+            let monitor = comfort.settings.display.monitor.clone();
+            comfort.settings = ComfortSettings::default();
+            comfort.settings.display.monitor = monitor;
+        }
+        Ok(MenuButton::Quit) => {
+            exit.write(AppExit::Success);
+        }
+        Err(_) => {}
+    }
+}
+
+fn refresh_values(comfort: Res<Comfort>, mut values: Query<(&SettingValue, &mut Text)>) {
+    if !comfort.is_changed() {
+        return;
+    }
+    for (value, mut text) in &mut values {
+        let t = value.0.value_text(&comfort.settings);
+        if text.0 != t {
+            text.0 = t;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adjust_steps_and_clamps() {
+        let mut s = ComfortSettings::default();
+        SettingKey::UiScale.adjust(&mut s, -1);
+        assert_eq!(s.ui_scale, 1.0);
+        for _ in 0..30 {
+            SettingKey::UiScale.adjust(&mut s, 1);
+        }
+        assert!((s.ui_scale - 1.75).abs() < 1e-5);
+        SettingKey::NightDim.adjust(&mut s, 1);
+        assert!((s.night_dim - 0.05).abs() < 1e-5);
+        assert_eq!(SettingKey::NightDim.value_text(&s), "5%");
+    }
+
+    #[test]
+    fn cycles_wrap_both_ways() {
+        let mut s = ComfortSettings::default();
+        SettingKey::GlyphStyle.adjust(&mut s, -1);
+        assert_eq!(s.input.glyph_style, GlyphStyle::Generic);
+        SettingKey::GlyphStyle.adjust(&mut s, 1);
+        assert_eq!(s.input.glyph_style, GlyphStyle::Auto);
+        SettingKey::ReduceShake.adjust(&mut s, 1);
+        assert!(s.flags.reduce_camera_shake);
+    }
+
+    #[test]
+    fn adjusted_values_survive_clamping() {
+        let mut s = ComfortSettings::default();
+        for key in SettingKey::DISPLAY.into_iter().chain(SettingKey::OTHER) {
+            key.adjust(&mut s, 3);
+        }
+        assert_eq!(s.clone().clamped(), s);
+    }
+}

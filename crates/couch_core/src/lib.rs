@@ -1,0 +1,151 @@
+//! Couch Bonbon TV runtime for Bevy.
+//!
+//! Games and the launcher start with [`couch_app`], which configures the window for the
+//! TV and adds [`CouchCorePlugin`]:
+//!
+//! ```no_run
+//! couch_core::couch_app(couch_core::CouchAppConfig::new("My Game", "my_game")).run();
+//! ```
+//!
+//! What every game gets:
+//! - borderless fullscreen on the TV, V-Sync, 1080p-relative UI scaling ([`display`]);
+//! - positional gamepad actions, deadzones and controller-aware button prompts ([`input`], [`glyphs`]);
+//! - the platform comfort pass (gamma, brightness cap, night dim, blue light) over the whole frame
+//!   ([`comfort_pass`]) and cooperative comfort flags in [`Comfort`];
+//! - the pause/comfort menu on the Pause button ([`menu`]);
+//! - a TV UI kit with focus ring and navigation ([`ui`]);
+//! - diagnostics overlay (hold Select) and a session log ([`diagnostics`]).
+
+use bevy::{app::PluginGroupBuilder, post_process::bloom::Bloom, prelude::*};
+
+pub mod comfort_pass;
+pub mod diagnostics;
+pub mod display;
+pub mod glyphs;
+pub mod input;
+pub mod menu;
+pub mod settings;
+pub mod ui;
+
+pub use couch_contract;
+pub use input::{ControllerFamily, CouchAction, CouchInput};
+pub use menu::{CouchPaused, MenuBlocked};
+pub use settings::{Comfort, CouchSession};
+
+pub mod prelude {
+    pub use crate::glyphs::ButtonGlyph;
+    pub use crate::input::{ControllerFamily, CouchAction, CouchInput};
+    pub use crate::menu::{CouchPaused, MenuBlocked};
+    pub use crate::settings::{Comfort, CouchSession};
+    pub use crate::ui::{
+        Activate, Adjust, Adjustable, CouchFonts, DefaultFocus, FocusOrder, Focusable, ModalScope, theme,
+    };
+    pub use crate::{CouchAppConfig, CouchCorePlugin, CouchSystems, couch_app};
+}
+
+/// Configuration for a Couch Bonbon application.
+#[derive(Clone, Debug)]
+pub struct CouchAppConfig {
+    pub title: String,
+    /// Save namespace used when the game runs standalone (the launcher provides one otherwise).
+    pub save_namespace: String,
+}
+
+impl CouchAppConfig {
+    pub fn new(title: impl Into<String>, save_namespace: impl Into<String>) -> Self {
+        Self { title: title.into(), save_namespace: save_namespace.into() }
+    }
+}
+
+/// System sets for ordering game systems relative to the runtime.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CouchSystems {
+    /// `PreUpdate`: [`CouchInput`] is refreshed. Read input after this.
+    Input,
+}
+
+/// Build an `App` with `DefaultPlugins` configured for the TV and [`CouchCorePlugin`] added.
+pub fn couch_app(config: CouchAppConfig) -> App {
+    let boot = settings::boot(&config.save_namespace);
+    let mut app = App::new();
+    app.add_plugins(couch_default_plugins(&config.title, &boot));
+    app.insert_resource(boot.session).insert_resource(Comfort { settings: boot.comfort });
+    app.add_plugins(CouchCorePlugin { title: config.title });
+    app
+}
+
+/// `DefaultPlugins` with the primary window configured from the session and comfort settings.
+pub fn couch_default_plugins(title: &str, boot: &settings::Boot) -> PluginGroupBuilder {
+    DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(display::initial_window(title, &boot.session, &boot.comfort)),
+        ..default()
+    })
+}
+
+/// The runtime plugin. Prefer [`couch_app`], which also configures the window and loads settings.
+pub struct CouchCorePlugin {
+    pub title: String,
+}
+
+impl Plugin for CouchCorePlugin {
+    fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<CouchSession>() {
+            let boot = settings::boot("default");
+            app.insert_resource(boot.session).insert_resource(Comfort { settings: boot.comfort });
+        }
+        ui::install_fonts(app);
+        app.init_resource::<input::CouchInput>()
+            .init_resource::<display::DisplayInfo>()
+            .init_resource::<settings::PendingSave>()
+            .configure_sets(PreUpdate, CouchSystems::Input)
+            .add_plugins((
+                comfort_pass::ComfortPassPlugin,
+                ui::UiKitPlugin,
+                menu::MenuPlugin,
+                diagnostics::DiagnosticsPlugin { title: self.title.clone() },
+            ))
+            .add_systems(Startup, glyphs::create_glyph_images)
+            .add_systems(
+                PreUpdate,
+                (input::track_pads, input::update_couch_input)
+                    .chain()
+                    .in_set(CouchSystems::Input)
+                    .after(bevy::input::InputSystems),
+            )
+            .add_systems(
+                Update,
+                (
+                    display::update_ui_scale,
+                    display::apply_display_settings,
+                    display::update_display_info,
+                    glyphs::update_glyphs,
+                    enforce_bloom_ceiling,
+                ),
+            )
+            .add_systems(Last, settings::persist_comfort);
+    }
+}
+
+/// Clamp Bevy `Bloom` intensity to the user's glow limit (D-007, cooperative flag that the
+/// runtime can enforce for Bevy's built-in bloom).
+fn enforce_bloom_ceiling(comfort: Res<Comfort>, mut blooms: Query<&mut Bloom>) {
+    let ceiling = comfort.settings.flags.bloom_ceiling;
+    let max = 0.6 * ceiling;
+    for mut bloom in &mut blooms {
+        if bloom.intensity > max {
+            bloom.intensity = max;
+        }
+    }
+}
+
+impl Comfort {
+    /// Multiplier games should apply to camera shake amplitude.
+    pub fn camera_shake_scale(&self) -> f32 {
+        if self.settings.flags.reduce_camera_shake { 0.0 } else { 1.0 }
+    }
+
+    /// Whether full-screen flashes / strobing effects should be suppressed.
+    pub fn suppress_flashes(&self) -> bool {
+        self.settings.flags.suppress_flashes
+    }
+}

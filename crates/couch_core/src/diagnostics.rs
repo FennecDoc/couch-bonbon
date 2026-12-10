@@ -1,0 +1,216 @@
+//! On-screen diagnostics and a session log file, so hardware problems on the TV can be
+//! reported without a debugger.
+//!
+//! - Toggle the overlay by holding Select (Create / − / View) for 1.5 s (F3 in debug builds).
+//! - Log file: `<save_dir>/logs/couch.log` (overwritten each run).
+//! - `COUCH_AUTOSHOT=<file.png>` saves a screenshot after `COUCH_AUTOSHOT_FRAME` frames
+//!   (default 120) and then exits — used for headless verification.
+
+use std::fs::{self, File};
+use std::io::Write;
+
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+};
+
+use crate::display::DisplayInfo;
+use crate::input::{CouchAction, CouchInput};
+use crate::settings::{Comfort, CouchSession};
+use crate::ui::theme;
+
+const HOLD_TO_TOGGLE_SECS: f32 = 1.5;
+
+#[derive(Resource, Default)]
+pub struct DiagnosticsVisible(pub bool);
+
+#[derive(Resource)]
+pub(crate) struct SessionLog(Option<File>);
+
+impl SessionLog {
+    pub(crate) fn line(&mut self, msg: &str) {
+        if let Some(f) = &mut self.0 {
+            let _ = writeln!(f, "{msg}");
+        }
+    }
+}
+
+#[derive(Component)]
+struct DiagnosticsOverlay;
+
+#[derive(Component)]
+struct DiagnosticsText;
+
+pub(crate) struct DiagnosticsPlugin {
+    pub title: String,
+}
+
+impl Plugin for DiagnosticsPlugin {
+    fn build(&self, app: &mut App) {
+        let session = app.world().resource::<CouchSession>().clone();
+        let file =
+            fs::create_dir_all(&session.logs_dir).and_then(|_| File::create(session.logs_dir.join("couch.log"))).ok();
+        let mut log = SessionLog(file);
+        log.line(&format!(
+            "{} — couch_core {} / contract {}",
+            self.title,
+            env!("CARGO_PKG_VERSION"),
+            couch_contract::CONTRACT_VERSION
+        ));
+        log.line(&format!("launched by launcher: {}", session.launched_by_launcher()));
+        log.line(&format!("comfort file: {}", session.comfort_path.display()));
+        log.line(&format!("save dir: {}", session.save_dir.display()));
+        for w in &session.warnings {
+            warn!("{w}");
+            log.line(&format!("WARNING: {w}"));
+        }
+        app.insert_resource(log)
+            .init_resource::<DiagnosticsVisible>()
+            .add_systems(Startup, spawn_overlay)
+            .add_systems(Update, (toggle_overlay, update_overlay, log_changes, autoshot));
+    }
+}
+
+fn spawn_overlay(mut commands: Commands) {
+    commands.spawn((
+        DiagnosticsOverlay,
+        GlobalZIndex(2000),
+        Visibility::Hidden,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(24),
+            top: px(24),
+            padding: UiRect::all(px(20)),
+            border_radius: BorderRadius::all(px(12)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.82)),
+        children![(DiagnosticsText, crate::ui::text("", theme::FONT_MIN, theme::TEXT))],
+    ));
+}
+
+fn toggle_overlay(
+    input: Res<CouchInput>,
+    #[cfg(debug_assertions)] keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time<Real>>,
+    mut held: Local<f32>,
+    mut visible: ResMut<DiagnosticsVisible>,
+    mut overlay: Query<&mut Visibility, With<DiagnosticsOverlay>>,
+) {
+    let mut toggle = false;
+    if input.pressed(CouchAction::Select) {
+        let before = *held;
+        *held += time.delta_secs();
+        toggle = before < HOLD_TO_TOGGLE_SECS && *held >= HOLD_TO_TOGGLE_SECS;
+    } else {
+        *held = 0.0;
+    }
+    #[cfg(debug_assertions)]
+    {
+        toggle |= keys.just_pressed(KeyCode::F3);
+    }
+    if toggle {
+        visible.0 = !visible.0;
+    }
+    if visible.is_changed() {
+        for mut v in &mut overlay {
+            *v = if visible.0 { Visibility::Visible } else { Visibility::Hidden };
+        }
+    }
+}
+
+fn describe(input: &CouchInput, display: &DisplayInfo, comfort: &Comfort, session: &CouchSession) -> String {
+    let mut s = String::new();
+    s += &format!("couch_core {}  contract {}\n", env!("CARGO_PKG_VERSION"), couch_contract::CONTRACT_VERSION);
+    s += &format!(
+        "Monitor: {}  {}x{}  {}\n",
+        display.monitor_name.as_deref().unwrap_or("?"),
+        display.monitor_size.x,
+        display.monitor_size.y,
+        display.refresh_hz.map(|h| format!("{h:.2} Hz")).unwrap_or_else(|| "? Hz".into())
+    );
+    s += &format!(
+        "Window: {}x{}  scale factor {:.2}  UI scale {:.2}  present {:?}\n",
+        display.window_size.x,
+        display.window_size.y,
+        display.scale_factor,
+        display.ui_scale,
+        display.present_mode.unwrap_or_default()
+    );
+    s += &format!("Gamepads: {}\n", input.pads.len());
+    for pad in &input.pads {
+        let active = if Some(pad.entity) == input.active_pad { " (active)" } else { "" };
+        s += &format!(
+            "  {}  vid {}  pid {}  -> {:?}{}\n",
+            pad.name,
+            pad.vendor_id.map(|v| format!("{v:04x}")).unwrap_or_else(|| "?".into()),
+            pad.product_id.map(|v| format!("{v:04x}")).unwrap_or_else(|| "?".into()),
+            pad.family,
+            active
+        );
+    }
+    s += &format!(
+        "Prompts: {:?} (setting {:?})\nLast button: {}\n",
+        input.glyph_family,
+        comfort.settings.input.glyph_style,
+        input.last_raw.as_deref().unwrap_or("-")
+    );
+    s += &format!("Stick: {:.2}, {:.2}\n", input.move_stick.x, input.move_stick.y);
+    s += &format!("Comfort file: {}", session.comfort_path.display());
+    s
+}
+
+fn update_overlay(
+    visible: Res<DiagnosticsVisible>,
+    input: Res<CouchInput>,
+    display: Res<DisplayInfo>,
+    comfort: Res<Comfort>,
+    session: Res<CouchSession>,
+    mut text: Query<&mut Text, With<DiagnosticsText>>,
+) {
+    if !visible.0 {
+        return;
+    }
+    let t = describe(&input, &display, &comfort, &session);
+    for mut text in &mut text {
+        if text.0 != t {
+            text.0 = t.clone();
+        }
+    }
+}
+
+fn log_changes(
+    display: Res<DisplayInfo>,
+    input: Res<CouchInput>,
+    mut log: ResMut<SessionLog>,
+    mut last_pads: Local<usize>,
+    mut last_raw: Local<Option<String>>,
+) {
+    if display.is_changed() && display.window_size != UVec2::ZERO {
+        log.line(&format!("display: {:?}", *display));
+    }
+    if input.pads.len() != *last_pads {
+        *last_pads = input.pads.len();
+        for p in &input.pads {
+            log.line(&format!("pad: {:?} vid={:?} pid={:?} family={:?}", p.name, p.vendor_id, p.product_id, p.family));
+        }
+    }
+    if input.last_raw != *last_raw {
+        *last_raw = input.last_raw.clone();
+        if let Some(raw) = &*last_raw {
+            log.line(&format!("button: {raw} (prompts {:?})", input.glyph_family));
+        }
+    }
+}
+
+fn autoshot(mut commands: Commands, mut frame: Local<u32>, mut exit: MessageWriter<AppExit>) {
+    let Ok(path) = std::env::var("COUCH_AUTOSHOT") else { return };
+    let at: u32 = std::env::var("COUCH_AUTOSHOT_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
+    *frame += 1;
+    if *frame == at {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frame == at + 30 {
+        exit.write(AppExit::Success);
+    }
+}

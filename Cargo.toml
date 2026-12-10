@@ -1,12 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/*"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97.1"
-repository = "https://github.com/FennecDoc/couch-bonbon"
 
 [workspace.dependencies]
 bevy = "0.20.1"

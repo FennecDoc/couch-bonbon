@@ -122,7 +122,10 @@ impl Manifest {
     pub fn validate(&self) -> Result<(), ContractError> {
         let bad = |m: String| Err(ContractError::InvalidManifest(m));
         if !is_valid_id(&self.package.id) {
-            return bad(format!("package.id `{}` must be reverse-DNS, lowercase (e.g. org.example.game)", self.package.id));
+            return bad(format!(
+                "package.id `{}` must be reverse-DNS, lowercase (e.g. org.example.game)",
+                self.package.id
+            ));
         }
         if self.package.name.trim().is_empty() {
             return bad("package.name must not be empty".into());
@@ -136,10 +139,10 @@ impl Manifest {
             ("media.hero", &self.media.hero),
             ("media.icon", &self.media.icon),
         ] {
-            if let Some(p) = path {
-                if let Err(e) = validate_relative_path(p) {
-                    return bad(format!("{field}: {e}"));
-                }
+            if let Some(p) = path
+                && let Err(e) = validate_relative_path(p)
+            {
+                return bad(format!("{field}: {e}"));
             }
         }
         if !is_valid_namespace(&self.capabilities.save_namespace) {
@@ -241,7 +244,9 @@ target_fps = 60
 
     #[test]
     fn rejects_traversal_and_absolute_paths() {
-        for bad in ["../evil", "bin/../../x", "/usr/bin/x", "\\\\server\\share\\x", "C:\\x.exe", "c:x", "", "bin//x", "./bin"] {
+        for bad in
+            ["../evil", "bin/../../x", "/usr/bin/x", "\\\\server\\share\\x", "C:\\x.exe", "c:x", "", "bin//x", "./bin"]
+        {
             assert!(validate_relative_path(bad).is_err(), "{bad:?} should be rejected");
         }
         for ok in ["bin/game", "bin\\game.exe", "metadata/icon.png", "a..b/c"] {

@@ -39,7 +39,8 @@ impl LaunchContext {
         // Same major (or same minor while 0.x) as this build of the contract.
         let ours = &crate::CONTRACT_VERSION;
         let theirs = &ctx.contract_version;
-        let compatible = if ours.major == 0 { theirs.major == 0 && theirs.minor == ours.minor } else { theirs.major == ours.major };
+        let compatible =
+            if ours.major == 0 { theirs.major == 0 && theirs.minor == ours.minor } else { theirs.major == ours.major };
         if !compatible {
             return Err(ContractError::Incompatible { required: ours.to_string(), provided: theirs.to_string() });
         }

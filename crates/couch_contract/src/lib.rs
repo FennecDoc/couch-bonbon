@@ -11,7 +11,9 @@ pub mod launch;
 pub mod manifest;
 pub mod paths;
 
-pub use comfort::{ComfortFlags, ComfortSettings, DisplaySettings, GlyphStyle, InputSettings, PresentModePref, ResponseCurve};
+pub use comfort::{
+    ComfortFlags, ComfortSettings, DisplaySettings, GlyphStyle, InputSettings, PresentModePref, ResponseCurve,
+};
 pub use error::ContractError;
 pub use launch::LaunchContext;
 pub use manifest::{Manifest, Package};

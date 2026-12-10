@@ -1,0 +1,14 @@
+[package]
+name = "comfort_lab"
+description = "Phase 1 demo: TV display, controller prompts and comfort filters, driven by gamepad."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+bevy.workspace = true
+couch_core.workspace = true
+
+[lints]
+workspace = true

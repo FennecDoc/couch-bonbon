@@ -260,7 +260,8 @@ mod tests {
 
     #[test]
     fn out_of_range_values_are_clamped() {
-        let s = ComfortSettings::from_toml_str("ui_scale = 9.0\ngamma = 0.1\nbrightness_cap = 0.0\nnight_dim = -1\n").unwrap();
+        let s = ComfortSettings::from_toml_str("ui_scale = 9.0\ngamma = 0.1\nbrightness_cap = 0.0\nnight_dim = -1\n")
+            .unwrap();
         assert_eq!(s.ui_scale, 1.75);
         assert_eq!(s.gamma, 0.7);
         assert_eq!(s.brightness_cap, 0.3);
