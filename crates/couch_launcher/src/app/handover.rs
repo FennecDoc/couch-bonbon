@@ -31,7 +31,7 @@ pub struct StartGame(pub usize);
 /// A game ended, or could not be started.
 #[derive(Message, Clone, Debug)]
 pub enum GameEnded {
-    Finished { title: String, exit: GameExit, log: PathBuf },
+    Finished { id: String, title: String, exit: GameExit, log: PathBuf },
     FailedToStart { title: String, reason: String },
 }
 
@@ -190,7 +190,7 @@ fn poll_game(
         *w = WinitSettings::game();
     }
     reload.write(ReloadComfort);
-    ended.write(GameEnded::Finished { title: info.title, exit, log: info.game.log_path.clone() });
+    ended.write(GameEnded::Finished { id: info.id, title: info.title, exit, log: info.game.log_path.clone() });
 
     if let Ok(mut window) = windows.single_mut() {
         if !has_focus.0 {

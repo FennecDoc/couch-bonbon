@@ -95,7 +95,16 @@ pub fn couch_app(config: CouchAppConfig) -> App {
     let boot = settings::boot(&config.save_namespace);
     diagnostics::set_panic_log_dir(&boot.session.logs_dir);
     diagnostics::set_launcher_pid(boot.session.launch.as_ref().and_then(|l| l.launcher_pid));
-    if std::env::args().any(|a| a == "--self-check") {
+    diagnostics::set_app_title(&config.title);
+    if boot.session.launch.is_some() {
+        platform::suppress_crash_dialogs();
+    }
+    let self_check = std::env::args().any(|a| a == "--self-check");
+    let crash = std::env::args().any(|a| a == "--crash-test");
+    if self_check && crash {
+        crash_test();
+    }
+    if self_check {
         std::process::exit(self_check::run(&config, &boot));
     }
     let mut app = App::new();
@@ -106,7 +115,24 @@ pub fn couch_app(config: CouchAppConfig) -> App {
         .insert_resource(boot.session)
         .insert_resource(Comfort { settings: boot.comfort });
     app.add_plugins(CouchCorePlugin { title: config.title });
+    if crash {
+        app.add_systems(Update, crash_after_first_frames);
+    }
     app
+}
+
+/// Panic on purpose, so the launcher's crash notice can be checked (Comfort Lab's
+/// "Crash test" menu item and `--crash-test`). Only test games offer this.
+pub fn crash_test() -> ! {
+    panic!("Crash test: this game was asked to crash, to check that the launcher recovers")
+}
+
+/// `--crash-test` with a window: crash from inside a running system once frames render.
+fn crash_after_first_frames(mut frames: Local<u32>) {
+    *frames += 1;
+    if *frames == 30 {
+        crash_test();
+    }
 }
 
 /// `DefaultPlugins` with the primary window configured from the session and comfort settings.
@@ -163,7 +189,7 @@ impl Plugin for CouchCorePlugin {
                 ),
             )
             .add_systems(Update, settings::reload_comfort.before(display::update_ui_scale))
-            .add_systems(Last, (settings::persist_comfort, hand_focus_back_on_exit));
+            .add_systems(Last, (settings::persist_comfort, hand_focus_back_on_exit, diagnostics::mark_first_frame));
         #[cfg(debug_assertions)]
         app.add_plugins(script::ScriptPlugin);
     }

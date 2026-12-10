@@ -35,6 +35,7 @@ impl Plugin for LibraryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selected>()
             .init_resource::<DialogState>()
+            .init_resource::<Crashes>()
             .init_resource::<LayoutMode>()
             .add_systems(Startup, init_selection)
             .add_systems(
@@ -131,9 +132,24 @@ struct RunningCard;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Dialog {
-    Notice { title: String, body: String },
+    Notice {
+        title: String,
+        body: String,
+    },
+    /// A game ended badly: what happened, where its log is, and whether to offer a retry.
+    Crash {
+        title: String,
+        what: String,
+        log: String,
+        id: String,
+        retry: bool,
+    },
     ConfirmQuit,
 }
+
+/// Quick crashes in a row (the crash-loop guard).
+#[derive(Resource, Default)]
+struct Crashes(crate::crash::CrashStreak);
 
 #[derive(Resource, Default)]
 struct DialogState {
@@ -153,11 +169,12 @@ impl DialogState {
     }
 }
 
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
 enum DialogButton {
     Ok,
     Quit,
     Stay,
+    TryAgain(String),
 }
 
 /// Badges shown in the hero banner.
@@ -627,6 +644,12 @@ fn on_activate(
                 exit.write(AppExit::Success);
             }
             DialogButton::Ok | DialogButton::Stay => dialog.close(),
+            DialogButton::TryAgain(id) => {
+                dialog.close();
+                if let Some(i) = library.find(id) {
+                    start.write(StartGame(i));
+                }
+            }
         }
         return;
     }
@@ -667,18 +690,20 @@ fn on_game_ended(
     mut dialog: ResMut<DialogState>,
     mut library: ResMut<Library>,
     mut art: ResMut<ArtCache>,
+    mut crashes: ResMut<Crashes>,
 ) {
     let Some(ev) = ended.read().last().cloned() else { return };
     match ev {
-        GameEnded::Finished { title, exit, log } => {
+        GameEnded::Finished { id, title, exit, log } => {
+            let retry = crashes.0.record(&id, &exit);
             if !exit.success {
-                dialog.open(Dialog::Notice {
+                let text = read_tail(&log, 64 * 1024);
+                dialog.open(Dialog::Crash {
                     title: format!("{title} closed unexpectedly"),
-                    body: format!(
-                        "It stopped with {}. You're back in the library.\nIts log is in {}",
-                        exit.detail,
-                        log.display()
-                    ),
+                    what: crate::crash::what_happened(&exit, &text),
+                    log: log.display().to_string(),
+                    id,
+                    retry,
                 });
             }
         }
@@ -691,6 +716,17 @@ fn on_game_ended(
     let roots = library.roots.clone();
     *library = Library::scan(roots);
     art.clear();
+}
+
+/// The last `max` bytes of a text file (lossy), or empty.
+fn read_tail(path: &std::path::Path, max: u64) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let _ = f.seek(SeekFrom::Start(len.saturating_sub(max)));
+    let mut buf = Vec::new();
+    let _ = f.read_to_end(&mut buf);
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 fn show_dialog(
@@ -710,6 +746,18 @@ fn show_dialog(
     let Some(d) = dialog.current.clone() else { return };
     let (title, body, buttons): (String, String, Vec<(DialogButton, &str)>) = match d {
         Dialog::Notice { title, body } => (title, body, vec![(DialogButton::Ok, "OK")]),
+        Dialog::Crash { title, what, log, id, retry } => {
+            let mut body = format!("{what}\nYou're back in the library.");
+            if !retry {
+                body.push_str("\nIt crashed several times right after starting, so it isn't offered again for now.");
+            }
+            body.push_str(&format!("\nIts log is in {log}"));
+            let mut buttons = vec![(DialogButton::Ok, "Back to library")];
+            if retry {
+                buttons.push((DialogButton::TryAgain(id), "Try again"));
+            }
+            (title, body, buttons)
+        }
         Dialog::ConfirmQuit => (
             "Quit Couch Bonbon?".into(),
             "You can start it again from the desktop.".into(),

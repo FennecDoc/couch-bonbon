@@ -32,6 +32,8 @@ pub struct MenuConfig {
     pub quit_exits: bool,
     /// Read-only "System" lines shown under the settings (empty: hidden).
     pub system_lines: Vec<String>,
+    /// Offer "Crash test (closes the game)": only for test games (Comfort Lab).
+    pub crash_test: bool,
 }
 
 impl Default for MenuConfig {
@@ -42,6 +44,7 @@ impl Default for MenuConfig {
             quit_label: None,
             quit_exits: true,
             system_lines: Vec::new(),
+            crash_test: false,
         }
     }
 }
@@ -54,6 +57,7 @@ impl MenuConfig {
             quit_label: Some("Quit Couch Bonbon".into()),
             quit_exits: false,
             system_lines: Vec::new(),
+            crash_test: false,
         }
     }
 }
@@ -221,6 +225,7 @@ enum MenuButton {
     Resume,
     Reset,
     Quit,
+    CrashTest,
 }
 
 pub(crate) struct MenuPlugin;
@@ -339,6 +344,14 @@ fn spawn_menu(
         .quit_label
         .clone()
         .unwrap_or_else(|| if session.launched_by_launcher() { "Quit to Library" } else { "Quit Game" }.into());
+    let mut buttons = vec![
+        menu_button(MenuButton::Resume, config.resume_label.clone()),
+        menu_button(MenuButton::Reset, "Reset to defaults".into()),
+        menu_button(MenuButton::Quit, quit_label),
+    ];
+    if config.crash_test {
+        buttons.push(menu_button(MenuButton::CrashTest, "Crash test (closes the game)".into()));
+    }
     let system = (!config.system_lines.is_empty()).then(|| system_panel(&config.system_lines, fonts));
     commands
         .spawn((
@@ -385,11 +398,7 @@ fn spawn_menu(
                             width: percent(100),
                             ..default()
                         },
-                        children![
-                            menu_button(MenuButton::Resume, config.resume_label.clone()),
-                            menu_button(MenuButton::Reset, "Reset to defaults".into()),
-                            menu_button(MenuButton::Quit, quit_label),
-                        ]
+                        Children::spawn(SpawnIter(buttons.into_iter())),
                     ),
                     (
                         Node { justify_content: JustifyContent::Center, width: percent(100), ..default() },
@@ -532,6 +541,7 @@ fn on_activate(
             paused.0 = false;
             quit_requested.write(MenuQuitRequested);
         }
+        Ok(MenuButton::CrashTest) => crate::crash_test(),
         Err(_) => {}
     }
 }

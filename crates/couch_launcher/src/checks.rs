@@ -3,14 +3,15 @@
 //! - `--self-check`: scan the game folders and report each package.
 //! - `--check-launch`: start every ready game through the real supervisor with
 //!   `--self-check` and the launch contract, as the launcher would, and check that each
-//!   one accepted the contract. Also starts a missing program and expects a clean error.
+//!   one accepted the contract. Also starts a missing program and expects a clean error,
+//!   and runs Comfort Lab's crash test, expecting its panic message for the notice.
 
 use std::time::Duration;
 
 use couch_contract::{CONTRACT_VERSION, CouchPaths};
 
 use crate::registry::{self, ScanRoots, Status};
-use crate::supervisor;
+use crate::{crash, supervisor};
 
 /// Namespace the launcher uses for its own saves and logs.
 pub const LAUNCHER_NAMESPACE: &str = "launcher";
@@ -122,8 +123,32 @@ pub fn check_launch() -> i32 {
             ),
         );
     }
+    // A game that panics must come back with its panic message for the recovery notice:
+    // Comfort Lab's crash test, through the real supervisor (no window: it panics at once).
+    if let Some(package) = games.iter().find(|g| g.id == CRASH_TEST_GAME).and_then(|g| g.package.as_ref())
+        && let Some(mut spec) = supervisor::spec_for(package, &paths, &comfort, None, &logs)
+    {
+        spec.args.extend(["--self-check".into(), "--crash-test".into()]);
+        spec.log_path = spec.log_path.with_file_name("crash-test-last.log");
+        let exit = supervisor::launch(&spec, || {}).ok().and_then(|g| g.wait(Duration::from_secs(180)));
+        let log = std::fs::read_to_string(&spec.log_path).unwrap_or_default();
+        match exit {
+            Some(exit) => {
+                let what = crash::what_happened(&exit, &log);
+                println!("       | notice would say: {what}");
+                r.check(
+                    !exit.success && what.contains("Crash test"),
+                    format!("crash test: the panic ({}) reached the recovery notice", exit.detail),
+                );
+            }
+            None => r.check(false, "crash test: the game did not finish"),
+        }
+    }
     finish(r)
 }
+
+/// The test game that can crash on purpose (`--crash-test`).
+pub const CRASH_TEST_GAME: &str = "org.couchbonbon.comfort_lab";
 
 fn describe(status: &Status) -> String {
     match status {

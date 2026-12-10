@@ -119,7 +119,8 @@ fn launch_wait_and_return() {
     let seen = app.world().resource::<Seen>();
     assert_eq!(seen.reloads, 1, "comfort.toml re-read on return");
     match &seen.ended[..] {
-        [GameEnded::Finished { exit, log, .. }] => {
+        [GameEnded::Finished { id, exit, log, .. }] => {
+            assert_eq!(id, "org.test.crashy");
             assert_eq!(exit.code, Some(3));
             assert!(log.ends_with("org.test.crashy-last.log"));
         }

@@ -23,6 +23,8 @@ use crate::ui::theme;
 
 const HOLD_TO_TOGGLE_SECS: f32 = 1.5;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 static PANIC_LOG_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
 /// Install a panic hook that also appends the panic to `<logs>/panic.log`, so a crash on
@@ -41,11 +43,35 @@ pub fn install_panic_hook() {
             }
             crate::platform::allow_launcher_foreground(LAUNCHER_PID.get().copied());
             previous(info);
+            // A release program the user started (the launcher, or a game run directly) has
+            // no console: if it fails before its first frame (e.g. no usable graphics), say
+            // so in a message box. Never for a game the launcher started (D-021, Phase 4 plan).
+            if !cfg!(debug_assertions) && LAUNCHER_PID.get().is_none() && !FIRST_FRAME.load(Ordering::Relaxed) {
+                let what = info.payload_as_str().unwrap_or("unknown error");
+                let log = PANIC_LOG_DIR.get().map(|d| d.join("panic.log").display().to_string()).unwrap_or_default();
+                let title = APP_TITLE.get().map(String::as_str).unwrap_or("Couch Bonbon");
+                crate::platform::show_error_box(
+                    title,
+                    &format!("{title} could not start.\n\n{what}\n\nDetails were written to:\n{log}"),
+                );
+            }
         }));
     });
 }
 
 static LAUNCHER_PID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+static APP_TITLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static FIRST_FRAME: AtomicBool = AtomicBool::new(false);
+
+/// Name used in the startup-failure message box.
+pub fn set_app_title(title: &str) {
+    let _ = APP_TITLE.set(title.to_string());
+}
+
+/// Runs in `Last`: from now on a panic is no longer a startup failure.
+pub(crate) fn mark_first_frame() {
+    FIRST_FRAME.store(true, Ordering::Relaxed);
+}
 
 /// Remember the launcher's process id so a panicking game can hand focus back.
 pub fn set_launcher_pid(pid: Option<u32>) {
