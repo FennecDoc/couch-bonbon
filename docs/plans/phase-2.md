@@ -87,7 +87,7 @@ Launcher UI and process spawning (Phase 3), `.couch` archives and the crash-reco
 - `windows_subsystem` hides panics: a panic hook writes to the session log.
 - Lavapipe frame times say nothing about a real GPU; pacing numbers are only meaningful on the laptop.
 
-## Status — built; hardware test combined with Phase 1 (D-016)
+## Status — approved by owner and merged (D-019); hardware test combined with Phase 1 (D-016)
 
 | Check | Result |
 |---|---|
