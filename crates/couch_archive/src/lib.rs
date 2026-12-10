@@ -308,7 +308,10 @@ fn write_zip(files: &[(String, PathBuf, bool)], out: &Path) -> Result<u64, Archi
         let base = SimpleFileOptions::default()
             .compression_method(CompressionMethod::Deflated)
             .last_modified_time(DateTime::default())
-            .large_file(false);
+            .large_file(false)
+            // Always "made on Unix": keeps the exec bit for Linux programs and makes the
+            // file identical whichever OS built it (Windows ignores these bits).
+            .system(zip::System::Unix);
         for (name, src, exec) in files {
             let opts = base.unix_permissions(if *exec { 0o755 } else { 0o644 });
             let opts = if fs::metadata(src)?.len() >= 0xFFFF_FFFF { opts.large_file(true) } else { opts };

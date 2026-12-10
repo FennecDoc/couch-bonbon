@@ -41,7 +41,7 @@ jobs:
       # Contract + runtime logic, headless gamepad / join-screen tests, launcher registry and
       # supervisor tests with real child processes (no GPU needed), archive safety, packager,
       # and the PE import reader.
-      - run: cargo test -p couch_contract -p couch_core -p bonbon_rover -p couch_launcher -p couch_archive -p couch_pack -p cargo-couch -p xtask
+      - run: cargo test --no-fail-fast -p couch_contract -p couch_core -p bonbon_rover -p couch_launcher -p couch_archive -p couch_pack -p cargo-couch -p xtask
       # Release bundle (static C runtime), DLL import check against Windows' own DLLs, and
       # the release zip.
       - name: Build the release (bundle + import check + zip)
