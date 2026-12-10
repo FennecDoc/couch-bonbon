@@ -68,7 +68,14 @@ jobs:
         run: |
           cargo run -q -p cargo-couch -- couch pack -p comfort_lab --out dist/couch-files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo run -q -p cargo-couch -- couch check (Get-ChildItem dist/couch-files/*.couch | Select-Object -First 1).FullName
+          $couch = (Get-ChildItem dist/couch-files/*.couch | Select-Object -First 1).FullName
+          cargo run -q -p cargo-couch -- couch check $couch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The game must run from the unpacked file, as the launcher would unpack it.
+          $unpacked = Join-Path $env:RUNNER_TEMP "unpacked-comfort-lab"
+          cargo run -q -p cargo-couch -- couch unpack $couch $unpacked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo xtask self-check $unpacked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         shell: pwsh
       - uses: actions/upload-artifact@v4

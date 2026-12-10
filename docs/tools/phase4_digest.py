@@ -96,7 +96,7 @@ s.append(table([
     ["<b>Clean-laptop release</b>", "No Visual C++ runtime needed (built in). CI checks every program only uses DLLs that come "
      "with Windows, then runs the release from a folder with a space and an accent, with a bare PATH. A "
      "<font name='Mono'>README.txt</font> covers the SmartScreen warning. If the launcher can't start (e.g. no suitable GPU), "
-     f"Windows shows a message saying where the log is. Release size: <b>{SIZE}</b>."],
+     f"it should show a Windows message saying where the log is (not yet seen on Windows). Release size: <b>{SIZE}</b>."],
 ], [31 * mm, W - 31 * mm]))
 
 s.append(P("What was checked here (Linux, virtual screen, simulated controllers)", h))
@@ -117,7 +117,7 @@ side.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (
 s.append(side)
 s.append(Spacer(1, 2))
 s.append(P("<b>Not checked yet:</b> anything on the real laptops — focus after a game, a clean laptop, SmartScreen and antivirus, "
-           "whether a native (non-Rust) crash still shows a Windows dialog, the GPU of the second laptop, sound, frame pacing.", small))
+           "whether a native (non-Rust) crash still shows a Windows dialog, the startup-failure message box, the GPU of the second laptop, sound, frame pacing.", small))
 
 s.append(P("Defaults you can veto", h))
 s.extend(bullets([
@@ -149,7 +149,7 @@ checks = [
      "any SmartScreen or antivirus message, and any “missing DLL” or GPU message (send a photo)."),
     ("3 · Crash test", "Comfort Lab → menu → <b>Crash test</b>. The launcher comes back with a notice naming the crash; no Windows "
      "error box appears. <b>Try again</b> restarts Comfort Lab; <b>Back to library</b> returns. The pad works throughout."),
-    ("4 · .couch game", "After item 3: from the same CI run download <font name='Mono'>couch-files</font>. Delete the folder "
+    ("4 · .couch game", "After item 3: from the same CI run download <font name='Mono'>couch-files</font> and unzip it. Delete the folder "
      "<font name='Mono'>games\\comfort_lab</font> from the launcher folder, copy the Comfort Lab <font name='Mono'>.couch</font> "
      "file into <font name='Mono'>%APPDATA%\\couch_bonbon\\packages\\</font> and start the launcher: Comfort Lab shows "
      "“Getting ready…” briefly, then plays from the file. Then rename any text file to <font name='Mono'>broken.couch</font> "

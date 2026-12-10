@@ -36,8 +36,8 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
    - **"Windows protected your PC"**: the programs aren't signed, so SmartScreen may warn the
      first time. Click **More info → Run anyway**. Antivirus may scan them once, so the first
      start can be slow.
-   - If the launcher can't start at all (for example no suitable GPU), Windows shows a
-     message saying so and where its `panic.log` is.
+   - If the launcher can't start at all (for example no suitable GPU), it should show a Windows
+     message saying so and where its `panic.log` is (not yet seen on real hardware).
 3. Optional checks without the TV, in PowerShell inside the folder:
    - `.\couch_launcher.exe --self-check > check.txt` lists the games it found;
    - `.\couch_launcher.exe --check-launch > check.txt` starts each game the way the launcher

@@ -46,7 +46,12 @@ pub fn install_panic_hook() {
             // A release program the user started (the launcher, or a game run directly) has
             // no console: if it fails before its first frame (e.g. no usable graphics), say
             // so in a message box. Never for a game the launcher started (D-021, Phase 4 plan).
-            if !cfg!(debug_assertions) && LAUNCHER_PID.get().is_none() && !FIRST_FRAME.load(Ordering::Relaxed) {
+            // Never during a check run (CI, scripts): nobody is there to close the box.
+            if !cfg!(debug_assertions)
+                && LAUNCHER_PID.get().is_none()
+                && !FIRST_FRAME.load(Ordering::Relaxed)
+                && !is_check_run(std::env::args())
+            {
                 let what = info.payload_as_str().unwrap_or("unknown error");
                 let log = PANIC_LOG_DIR.get().map(|d| d.join("panic.log").display().to_string()).unwrap_or_default();
                 let title = APP_TITLE.get().map(String::as_str).unwrap_or("Couch Bonbon");
@@ -57,6 +62,11 @@ pub fn install_panic_hook() {
             }
         }));
     });
+}
+
+/// `--self-check` / `--check-launch`: an unattended run that must never wait on a dialog.
+fn is_check_run(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|a| a == "--self-check" || a == "--check-launch")
 }
 
 static LAUNCHER_PID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
@@ -321,5 +331,16 @@ fn autoshot(
     }
     if shot_at.is_some_and(|f| *frame == f + 30) {
         exit.write(AppExit::Success);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn check_runs_never_show_dialogs() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>().into_iter();
+        assert!(super::is_check_run(args(&["game.exe", "--self-check"])));
+        assert!(super::is_check_run(args(&["couch_launcher.exe", "--check-launch"])));
+        assert!(!super::is_check_run(args(&["game.exe", "--windowed"])));
     }
 }

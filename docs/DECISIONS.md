@@ -115,3 +115,13 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 ## D-025 Phase 4 plan approved (confirmed by owner)
 - **Date:** 2026-12-10.
 - **Decision:** The owner approved `docs/plans/phase-4.md` with both proposed defaults: the launcher unpacks `.couch` files from the packages folder automatically into a private folder; the crash test is a Comfort Lab menu item only. Hardware testing of Phases 1–4 follows Phase 4 (D-024).
+
+## D-026 Phase 4 build defaults (default, owner can veto)
+- **Date:** 2026-12-10.
+- **Decision:**
+  - A game given a launch contract it wasn't built for quits at once with exit code 78 and a one-line reason; the launcher shows "It refused to start: …". No in-game error screen.
+  - Release programs drop their symbol table (`strip = "symbols"`): smaller downloads; panic messages and their file:line stay, backtraces lose function names. Unused Bevy features are not trimmed until after the hardware test.
+  - Unpacked `.couch` games live in the OS cache folder (`%LOCALAPPDATA%\couch_bonbon\unpacked\`) and can be deleted at any time.
+  - A release program that fails before its first frame shows a Windows message box only when the user started it directly; never for a game the launcher started, and never during `--self-check` / `--check-launch`.
+  - Debug-only test hook `COUCH_UNPACK_DELAY_SECS`.
+- **Details:** `docs/plans/phase-4.md`, "Status" and "Deviations found while building".
