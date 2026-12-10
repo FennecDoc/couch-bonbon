@@ -214,8 +214,32 @@ impl ComfortSettings {
     }
 
     /// Atomically write settings (temp file + rename), creating parent directories.
+    ///
+    /// Keys in the existing file that this version doesn't know (written by a newer
+    /// launcher or game) are kept, so older binaries don't erase newer settings.
     pub fn save(&self, path: &Path) -> Result<(), ContractError> {
-        atomic_write(path, self.clone().clamped().to_toml_string().as_bytes())
+        let ours: toml::Table = toml::Table::try_from(self.clone().clamped()).expect("ComfortSettings always serialises");
+        let merged = match fs::read_to_string(path).ok().and_then(|t| t.parse::<toml::Table>().ok()) {
+            Some(mut existing) => {
+                merge_tables(&mut existing, ours);
+                existing
+            }
+            None => ours,
+        };
+        let text = toml::to_string_pretty(&merged).expect("a TOML table always serialises");
+        atomic_write(path, text.as_bytes())
+    }
+}
+
+/// Overlay `new` onto `base`: values from `new` win, keys only in `base` are kept.
+fn merge_tables(base: &mut toml::Table, new: toml::Table) {
+    for (k, v) in new {
+        match (base.get_mut(&k), v) {
+            (Some(toml::Value::Table(b)), toml::Value::Table(n)) => merge_tables(b, n),
+            (_, v) => {
+                base.insert(k, v);
+            }
+        }
     }
 }
 
@@ -331,5 +355,21 @@ mod tests {
         s.save(&p).unwrap();
         s.save(&p).unwrap(); // overwrite works
         assert_eq!(ComfortSettings::load(&p).settings, s);
+    }
+
+    #[test]
+    fn save_keeps_keys_from_newer_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("comfort.toml");
+        std::fs::write(&path, "future_top = 7\nui_scale = 1.2\n[flags]\nfuture_flag = true\n").unwrap();
+        let mut s = ComfortSettings::load(&path).settings;
+        assert!((s.ui_scale - 1.2).abs() < 1e-6);
+        s.ui_scale = 1.5;
+        s.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let t: toml::Table = text.parse().unwrap();
+        assert_eq!(t["future_top"].as_integer(), Some(7));
+        assert_eq!(t["flags"]["future_flag"].as_bool(), Some(true));
+        assert!((ComfortSettings::load(&path).settings.ui_scale - 1.5).abs() < 1e-6);
     }
 }

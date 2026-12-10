@@ -28,6 +28,7 @@ pub mod join;
 pub mod menu;
 pub mod package;
 pub mod perf;
+pub mod platform;
 pub mod saves;
 #[cfg(debug_assertions)]
 mod script;
@@ -36,21 +37,21 @@ pub mod settings;
 pub mod ui;
 
 pub use couch_contract;
-pub use input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, PadId, PadState};
-pub use menu::{CouchPaused, MenuBlocked};
+pub use input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, InputSuspension, PadId, PadState};
+pub use menu::{CouchPaused, MenuBlocked, MenuConfig, MenuQuitRequested};
 pub use package::PackageContext;
 pub use saves::SaveStore;
-pub use settings::{Comfort, CouchSession};
+pub use settings::{Comfort, CouchSession, ReloadComfort};
 
 pub mod prelude {
     pub use crate::assets::{AssetStatus, assets_ready};
     pub use crate::glyphs::ButtonGlyph;
-    pub use crate::input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, PadId, PadState};
+    pub use crate::input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, InputSuspension, PadId, PadState};
     pub use crate::join::{JoinOutcome, JoinRequest, PlayerSlots, ReconnectNeeded, player_color};
-    pub use crate::menu::{CouchPaused, MenuBlocked};
+    pub use crate::menu::{CouchPaused, MenuBlocked, MenuConfig, MenuQuitRequested};
     pub use crate::package::PackageContext;
     pub use crate::saves::{Loaded, SaveStore};
-    pub use crate::settings::{Comfort, CouchSession};
+    pub use crate::settings::{Comfort, CouchSession, ReloadComfort};
     pub use crate::ui::{
         Activate, Adjust, Adjustable, CouchFonts, DefaultFocus, FocusOrder, Focusable, ModalScope, theme,
     };
@@ -93,6 +94,7 @@ pub fn couch_app(config: CouchAppConfig) -> App {
     diagnostics::install_panic_hook();
     let boot = settings::boot(&config.save_namespace);
     diagnostics::set_panic_log_dir(&boot.session.logs_dir);
+    diagnostics::set_launcher_pid(boot.session.launch.as_ref().and_then(|l| l.launcher_pid));
     if std::env::args().any(|a| a == "--self-check") {
         std::process::exit(self_check::run(&config, &boot));
     }
@@ -138,6 +140,7 @@ impl Plugin for CouchCorePlugin {
         app.add_plugins(input::CouchInputPlugin)
             .init_resource::<display::DisplayInfo>()
             .init_resource::<settings::PendingSave>()
+            .add_message::<settings::ReloadComfort>()
             .add_plugins((
                 comfort_pass::ComfortPassPlugin,
                 ui::UiKitPlugin,
@@ -159,9 +162,20 @@ impl Plugin for CouchCorePlugin {
                     apply_volume,
                 ),
             )
-            .add_systems(Last, settings::persist_comfort);
+            .add_systems(
+                Update,
+                settings::reload_comfort.before(display::update_ui_scale),
+            )
+            .add_systems(Last, (settings::persist_comfort, hand_focus_back_on_exit));
         #[cfg(debug_assertions)]
         app.add_plugins(script::ScriptPlugin);
+    }
+}
+
+/// On exit, let the launcher take the foreground again (Windows focus rules).
+fn hand_focus_back_on_exit(mut exit: MessageReader<AppExit>, session: Res<CouchSession>) {
+    if exit.read().count() > 0 {
+        platform::allow_launcher_foreground(session.launch.as_ref().and_then(|l| l.launcher_pid));
     }
 }
 

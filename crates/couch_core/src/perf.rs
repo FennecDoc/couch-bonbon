@@ -79,13 +79,20 @@ pub(crate) struct PerfPlugin;
 impl Plugin for PerfPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FramePacing>()
+            .init_resource::<PerfPaused>()
             .insert_resource(Samples { settle_until: SETTLE_SECS, ..default() })
             .add_systems(Last, (sample, log_on_exit));
     }
 }
 
+/// Stop collecting frame-pacing samples (the launcher sets this while a game runs, so
+/// the game's run doesn't count as launcher stutter). Sampling resumes 1 s after clearing.
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct PerfPaused(pub bool);
+
 fn sample(
     time: Res<Time<Real>>,
+    paused: Res<PerfPaused>,
     display: Res<DisplayInfo>,
     mut focus: MessageReader<WindowFocused>,
     mut samples: ResMut<Samples>,
@@ -93,7 +100,7 @@ fn sample(
     mut log: ResMut<SessionLog>,
 ) {
     let now = time.elapsed_secs();
-    if focus.read().count() > 0 {
+    if focus.read().count() > 0 || paused.0 {
         samples.settle_until = samples.settle_until.max(now + 1.0);
     }
     let dt_ms = time.delta_secs() * 1000.0;

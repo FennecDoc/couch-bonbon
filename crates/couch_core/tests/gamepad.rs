@@ -157,3 +157,81 @@ fn a_tap_inside_one_frame_still_counts() {
     let dev = input(&app).device(PadId::Gamepad(ds)).unwrap();
     assert_eq!(dev.nav(), Some(CompassOctant::West), "D-pad tapped within one frame was lost");
 }
+
+fn suspend(app: &mut App, on: bool) {
+    app.world_mut().resource_mut::<couch_core::InputSuspension>().set("game running", on);
+}
+
+fn tap_in_one_frame(app: &mut App, pad: Entity, b: GamepadButton) {
+    use bevy::input::gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent};
+    for v in [1.0, 0.0] {
+        app.world_mut().write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(pad, b, v)));
+    }
+    app.update();
+}
+
+#[test]
+fn suspension_blanks_everything_including_the_menu_chord() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    suspend(&mut app, true);
+    button(&mut app, ds, GamepadButton::Start, 1.0);
+    let i = input(&app);
+    assert!(i.suspended());
+    assert!(!i.just_pressed(CouchAction::Pause) && !i.pressed(CouchAction::Pause));
+    assert!(!i.device(PadId::Gamepad(ds)).unwrap().just_pressed(CouchAction::Pause));
+    button(&mut app, ds, GamepadButton::Start, 0.0);
+    tap_in_one_frame(&mut app, ds, GamepadButton::DPadRight);
+    assert_eq!(input(&app).nav(), None);
+    axis(&mut app, ds, GamepadAxis::LeftStickX, 1.0);
+    assert_eq!(input(&app).move_stick, Vec2::ZERO);
+    assert_eq!(input(&app).device(PadId::Gamepad(ds)).unwrap().move_stick, Vec2::ZERO);
+}
+
+#[test]
+fn after_resuming_input_waits_for_a_clean_frame() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    suspend(&mut app, true);
+    // Confirm held in the game while it quits.
+    button(&mut app, ds, GamepadButton::South, 1.0);
+    suspend(&mut app, false);
+    app.update();
+    assert!(input(&app).suspended(), "a held button keeps input off");
+    // Released, pressed and released again inside one frame (a slow frame): still nothing.
+    {
+        use bevy::input::gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent};
+        for v in [0.0, 1.0, 0.0] {
+            app.world_mut().write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(
+                ds,
+                GamepadButton::South,
+                v,
+            )));
+        }
+        app.update();
+    }
+    assert!(!input(&app).just_pressed(CouchAction::Confirm));
+    assert!(input(&app).suspended());
+    // A frame with nothing held: still blank, but input is live after it.
+    app.update();
+    assert!(input(&app).suspended());
+    app.update();
+    assert!(!input(&app).suspended());
+    button(&mut app, ds, GamepadButton::South, 1.0);
+    assert!(input(&app).just_pressed(CouchAction::Confirm));
+}
+
+#[test]
+fn a_held_stick_also_blocks_resume() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    suspend(&mut app, true);
+    axis(&mut app, ds, GamepadAxis::LeftStickX, 1.0);
+    suspend(&mut app, false);
+    app.update();
+    app.update();
+    assert!(input(&app).suspended());
+    axis(&mut app, ds, GamepadAxis::LeftStickX, 0.0);
+    app.update();
+    assert!(!input(&app).suspended());
+}

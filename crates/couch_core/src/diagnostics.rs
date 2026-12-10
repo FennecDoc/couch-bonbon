@@ -39,9 +39,19 @@ pub fn install_panic_hook() {
                     let _ = writeln!(f, "{info}\n{bt}\n");
                 }
             }
+            crate::platform::allow_launcher_foreground(LAUNCHER_PID.get().copied());
             previous(info);
         }));
     });
+}
+
+static LAUNCHER_PID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+/// Remember the launcher's process id so a panicking game can hand focus back.
+pub fn set_launcher_pid(pid: Option<u32>) {
+    if let Some(pid) = pid {
+        let _ = LAUNCHER_PID.set(pid);
+    }
 }
 
 /// Where [`install_panic_hook`] writes, once the session's directories are known.

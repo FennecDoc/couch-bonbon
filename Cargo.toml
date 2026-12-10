@@ -20,7 +20,8 @@ couch_contract = { path = "crates/couch_contract" }
 couch_core = { path = "crates/couch_core" }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `deny`, not `forbid`: couch_core::platform needs one Windows API call.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 type_complexity = "allow"

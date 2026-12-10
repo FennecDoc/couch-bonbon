@@ -19,8 +19,59 @@ pub struct CouchPaused(pub bool);
 #[derive(Resource, Default, Clone, Copy, Debug)]
 pub struct MenuBlocked(pub bool);
 
+/// How the settings menu presents itself. Games keep the default; the launcher uses
+/// [`MenuConfig::launcher`].
+#[derive(Resource, Clone, Debug)]
+pub struct MenuConfig {
+    pub title: String,
+    pub resume_label: String,
+    /// `None`: the label depends on whether a launcher started the game.
+    pub quit_label: Option<String>,
+    /// `true`: Quit exits the app. `false`: Quit sends [`MenuQuitRequested`] and closes the
+    /// menu, so the app can ask first.
+    pub quit_exits: bool,
+    /// Read-only "System" lines shown under the settings (empty: hidden).
+    pub system_lines: Vec<String>,
+}
+
+impl Default for MenuConfig {
+    fn default() -> Self {
+        Self {
+            title: "Paused \u{2014} Comfort & Settings".into(),
+            resume_label: "Resume".into(),
+            quit_label: None,
+            quit_exits: true,
+            system_lines: Vec::new(),
+        }
+    }
+}
+
+impl MenuConfig {
+    pub fn launcher() -> Self {
+        Self {
+            title: "Settings".into(),
+            resume_label: "Back to Library".into(),
+            quit_label: Some("Quit Couch Bonbon".into()),
+            quit_exits: false,
+            system_lines: Vec::new(),
+        }
+    }
+}
+
+/// Sent when Quit is chosen and [`MenuConfig::quit_exits`] is `false`.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct MenuQuitRequested;
+
 #[derive(Component)]
 struct MenuRoot;
+
+#[derive(Component)]
+struct StickDot;
+
+#[derive(Component)]
+struct DeadzoneRing;
+
+const STICK_BOX: f32 = 150.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingKey {
@@ -178,8 +229,10 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CouchPaused>()
             .init_resource::<MenuBlocked>()
+            .init_resource::<MenuConfig>()
+            .add_message::<MenuQuitRequested>()
             .add_systems(PreUpdate, toggle_menu.after(crate::CouchSystems::Input).before(crate::ui::UiNavSystems))
-            .add_systems(Update, refresh_values)
+            .add_systems(Update, (refresh_values, update_stick_view))
             .add_observer(on_adjust)
             .add_observer(on_activate);
     }
@@ -200,6 +253,7 @@ fn toggle_menu(
     fonts: Res<CouchFonts>,
     comfort: Res<Comfort>,
     session: Res<CouchSession>,
+    config: Res<MenuConfig>,
 ) {
     let open = !roots.is_empty();
     if open && (input.just_pressed(CouchAction::Pause) || input.just_pressed(CouchAction::Back)) {
@@ -212,7 +266,7 @@ fn toggle_menu(
     }
     match (paused.0, open) {
         (true, false) => {
-            let root = spawn_menu(&mut commands, &fonts, &comfort.settings, &session);
+            let root = spawn_menu(&mut commands, &fonts, &comfort.settings, &session, &config);
             scope.0 = Some(root);
         }
         (false, true) => {
@@ -279,8 +333,12 @@ fn spawn_menu(
     fonts: &CouchFonts,
     settings: &ComfortSettings,
     session: &CouchSession,
+    config: &MenuConfig,
 ) -> Entity {
-    let quit_label = if session.launched_by_launcher() { "Quit to Library" } else { "Quit Game" };
+    let quit_label = config.quit_label.clone().unwrap_or_else(|| {
+        if session.launched_by_launcher() { "Quit to Library" } else { "Quit Game" }.into()
+    });
+    let system = (!config.system_lines.is_empty()).then(|| system_panel(&config.system_lines, fonts));
     commands
         .spawn((
             MenuRoot,
@@ -307,13 +365,17 @@ fn spawn_menu(
                 FitToScreen::default(),
                 BackgroundColor(theme::BG_PANEL),
                 children![
-                    bold_text("Paused \u{2014} Comfort & Settings", theme::FONT_TITLE, theme::TEXT, fonts),
+                    bold_text(config.title.clone(), theme::FONT_TITLE, theme::TEXT, fonts),
                     (
                         Node { column_gap: px(40), width: percent(100), ..default() },
                         children![
                             column("Display & eye comfort", &SettingKey::DISPLAY, settings, true, fonts),
                             column("Controls & accessibility", &SettingKey::OTHER, settings, false, fonts),
                         ]
+                    ),
+                    (
+                        Node { column_gap: px(40), width: percent(100), align_items: AlignItems::Center, ..default() },
+                        Children::spawn((Spawn(stick_view(settings)), SpawnIter(system.into_iter()))),
                     ),
                     (
                         Node {
@@ -323,9 +385,9 @@ fn spawn_menu(
                             ..default()
                         },
                         children![
-                            menu_button(MenuButton::Resume, "Resume".into()),
+                            menu_button(MenuButton::Resume, config.resume_label.clone()),
                             menu_button(MenuButton::Reset, "Reset to defaults".into()),
-                            menu_button(MenuButton::Quit, quit_label.into()),
+                            menu_button(MenuButton::Quit, quit_label),
                         ]
                     ),
                     (
@@ -334,13 +396,104 @@ fn spawn_menu(
                             (CouchAction::Confirm, "Select"),
                             (CouchAction::TabLeft, ""),
                             (CouchAction::TabRight, "Switch column"),
-                            (CouchAction::Back, "Resume"),
+                            (CouchAction::Back, "Close"),
                         ])]
                     ),
                 ]
             )],
         ))
         .id()
+}
+
+/// Live view of the left stick with the deadzone ring, so the deadzone setting can be seen.
+fn stick_view(settings: &ComfortSettings) -> impl Bundle {
+    let ring = STICK_BOX * settings.input.inner_deadzone;
+    (
+        Node { align_items: AlignItems::Center, column_gap: px(20), ..default() },
+        children![
+            (
+                Node {
+                    width: px(STICK_BOX),
+                    height: px(STICK_BOX),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(3)),
+                    border_radius: BorderRadius::MAX,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BorderColor::all(theme::TEXT_DIM),
+                BackgroundColor(theme::BG_ITEM),
+                children![
+                    (
+                        DeadzoneRing,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(ring),
+                            height: px(ring),
+                            border: UiRect::all(px(2)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BorderColor::all(theme::ACCENT),
+                    ),
+                    (
+                        StickDot,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(22),
+                            height: px(22),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(theme::TEXT),
+                    ),
+                ]
+            ),
+            (
+                Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() },
+                children![
+                    text("Left stick", theme::FONT_MIN, theme::TEXT_DIM),
+                    text("Ring = deadzone", theme::FONT_MIN, theme::TEXT_DIM),
+                ]
+            ),
+        ],
+    )
+}
+
+fn system_panel(lines: &[String], fonts: &CouchFonts) -> impl Bundle {
+    let rows: Vec<_> = lines.iter().map(|l| text(l.clone(), theme::FONT_MIN, theme::TEXT)).collect();
+    (
+        Node { flex_direction: FlexDirection::Column, row_gap: px(6), flex_grow: 1.0, ..default() },
+        Children::spawn((
+            Spawn(bold_text("System", theme::FONT_BODY, theme::TEXT_DIM, fonts)),
+            SpawnIter(rows.into_iter()),
+        )),
+    )
+}
+
+fn update_stick_view(
+    input: Res<CouchInput>,
+    comfort: Res<Comfort>,
+    mut dots: Query<(&mut Node, &mut BackgroundColor), (With<StickDot>, Without<DeadzoneRing>)>,
+    mut rings: Query<&mut Node, (With<DeadzoneRing>, Without<StickDot>)>,
+) {
+    let inner = comfort.settings.input.inner_deadzone;
+    for (mut node, mut color) in &mut dots {
+        let v = input.raw_move_stick.clamp_length_max(1.0);
+        let half = STICK_BOX / 2.0 - 3.0;
+        node.left = px(half + v.x * half - 11.0);
+        node.top = px(half - v.y * half - 11.0);
+        let live = v.length() > inner;
+        color.0 = if live { theme::ACCENT } else { theme::TEXT };
+    }
+    for mut node in &mut rings {
+        let d = px(STICK_BOX * inner);
+        if node.width != d {
+            node.width = d;
+            node.height = d;
+        }
+    }
 }
 
 fn on_adjust(ev: On<Adjust>, rows: Query<&SettingRow>, mut comfort: ResMut<Comfort>) {
@@ -356,6 +509,8 @@ fn on_activate(
     mut comfort: ResMut<Comfort>,
     mut paused: ResMut<CouchPaused>,
     mut exit: MessageWriter<AppExit>,
+    mut quit_requested: MessageWriter<MenuQuitRequested>,
+    config: Res<MenuConfig>,
 ) {
     if let Ok(row) = rows.get(ev.entity) {
         row.0.adjust(&mut comfort.settings, 1);
@@ -369,8 +524,12 @@ fn on_activate(
             comfort.settings = ComfortSettings::default();
             comfort.settings.display.monitor = monitor;
         }
-        Ok(MenuButton::Quit) => {
+        Ok(MenuButton::Quit) if config.quit_exits => {
             exit.write(AppExit::Success);
+        }
+        Ok(MenuButton::Quit) => {
+            paused.0 = false;
+            quit_requested.write(MenuQuitRequested);
         }
         Err(_) => {}
     }

@@ -93,6 +93,33 @@ const SAVE_DELAY_SECS: f32 = 0.75;
 #[derive(Resource, Default)]
 pub(crate) struct PendingSave {
     since: Option<f32>,
+    /// The last change came from disk ([`ReloadComfort`]): don't write it back.
+    from_disk: bool,
+}
+
+/// Re-read `comfort.toml` and apply it (the launcher sends this when a game exits,
+/// since the game may have changed settings).
+#[derive(Message, Clone, Copy, Debug, Default)]
+pub struct ReloadComfort;
+
+pub(crate) fn reload_comfort(
+    mut requests: MessageReader<ReloadComfort>,
+    mut comfort: ResMut<Comfort>,
+    session: Res<CouchSession>,
+    mut pending: ResMut<PendingSave>,
+) {
+    if requests.read().count() == 0 {
+        return;
+    }
+    let outcome = ComfortSettings::load(&session.comfort_path);
+    if let Some(w) = outcome.warning {
+        warn!("{w}");
+    }
+    if outcome.settings != comfort.settings {
+        info!("comfort settings reloaded from {}", session.comfort_path.display());
+        comfort.settings = outcome.settings;
+        pending.from_disk = true;
+    }
 }
 
 pub(crate) fn persist_comfort(
@@ -103,7 +130,9 @@ pub(crate) fn persist_comfort(
     mut exit: MessageReader<AppExit>,
 ) {
     let now = time.elapsed_secs();
-    if comfort.is_changed() && !comfort.is_added() {
+    if std::mem::take(&mut pending.from_disk) {
+        // Applied from disk; nothing to write.
+    } else if comfort.is_changed() && !comfort.is_added() {
         // Keep values in range no matter who changed them.
         let clamped = comfort.settings.clone().clamped();
         if clamped != comfort.settings {

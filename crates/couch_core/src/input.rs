@@ -142,6 +142,7 @@ impl Plugin for CouchInputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CouchInput>()
             .init_resource::<GameplayGate>()
+            .init_resource::<InputSuspension>()
             .configure_sets(PreUpdate, crate::CouchSystems::Input)
             .add_systems(
                 PreUpdate,
@@ -243,6 +244,34 @@ impl GameplayGate {
     }
 }
 
+/// Reasons *all* input is switched off at the source: per-pad state, aggregate actions,
+/// navigation, the menu chord and join screens all see nothing. The launcher sets this
+/// while a game runs, because both processes read the same controllers.
+///
+/// When the last reason is cleared, input stays off until one frame in which nothing is
+/// held, pressed or tapped (sticks centred too), so a button that was pressed in the game
+/// — even pressed and released inside the frame of the return — never acts here.
+#[derive(Resource, Default, Debug)]
+pub struct InputSuspension {
+    reasons: HashSet<&'static str>,
+    awaiting_release: bool,
+}
+
+impl InputSuspension {
+    pub fn set(&mut self, reason: &'static str, on: bool) {
+        if on {
+            self.reasons.insert(reason);
+            self.awaiting_release = true;
+        } else {
+            self.reasons.remove(reason);
+        }
+    }
+    /// Whether input is suspended, including the wait for a clean frame after resuming.
+    pub fn is_suspended(&self) -> bool {
+        !self.reasons.is_empty() || self.awaiting_release
+    }
+}
+
 const NAV_THRESHOLD: f32 = 0.5;
 const NAV_INITIAL_DELAY: f32 = 0.40;
 const NAV_REPEAT: f32 = 0.11;
@@ -260,6 +289,8 @@ pub struct CouchInput {
     pub move_stick: Vec2,
     /// Right stick of the active pad after deadzone/curve.
     pub look_stick: Vec2,
+    /// Left stick of the active pad before the deadzone (for the deadzone visualiser).
+    pub raw_move_stick: Vec2,
     /// Pad that most recently produced input.
     pub active_pad: Option<Entity>,
     pub detected_family: ControllerFamily,
@@ -270,6 +301,7 @@ pub struct CouchInput {
     pub last_raw: Option<String>,
     devices: HashMap<PadId, PadState>,
     gated: bool,
+    suspended: bool,
     menu_open_at_start: bool,
 }
 
@@ -313,6 +345,11 @@ impl CouchInput {
     /// Per-device input for gameplay: `None` while menus, join or reconnect screens are up.
     pub fn player(&self, id: PadId) -> Option<&PadState> {
         if self.gated { None } else { self.devices.get(&id) }
+    }
+
+    /// Whether all input is suspended this frame ([`InputSuspension`]).
+    pub fn suspended(&self) -> bool {
+        self.suspended
     }
 
     /// Whether gameplay input is currently gated.
@@ -398,6 +435,7 @@ pub(crate) fn update_couch_input(
     time: Res<Time<Real>>,
     gate: Option<Res<GameplayGate>>,
     paused: Option<Res<crate::menu::CouchPaused>>,
+    suspension: Option<ResMut<InputSuspension>>,
 ) {
     let input = &mut *input;
     input.just_pressed.clear();
@@ -521,6 +559,10 @@ pub(crate) fn update_couch_input(
             dir_vec = combined;
         }
         if Some(entity) == input.active_pad {
+            input.raw_move_stick = Vec2::new(
+                pad.get_unclamped(GamepadAxis::LeftStickX).unwrap_or(0.0),
+                pad.get_unclamped(GamepadAxis::LeftStickY).unwrap_or(0.0),
+            );
             input.move_stick = stick;
             input.look_stick = apply_radial_deadzone(
                 Vec2::new(
@@ -534,6 +576,7 @@ pub(crate) fn update_couch_input(
         }
     }
     if input.active_pad.is_none() {
+        input.raw_move_stick = Vec2::ZERO;
         input.move_stick = Vec2::ZERO;
         input.look_stick = Vec2::ZERO;
     }
@@ -577,6 +620,41 @@ pub(crate) fn update_couch_input(
     }
 
     input.glyph_family = resolve_glyph_family(dz.glyph_style, input.detected_family);
+
+    // Suspension (launcher waiting for a game): blank everything this frame.
+    input.suspended = false;
+    if let Some(mut suspension) = suspension
+        && suspension.is_suspended()
+    {
+        if suspension.reasons.is_empty() {
+            let anything_down = !input.just_pressed.is_empty()
+                || !input.pressed.is_empty()
+                || tap.is_some()
+                || held.is_some()
+                || gamepads.iter().any(|(_, p)| p.get_pressed().next().is_some() || p.get_just_pressed().next().is_some());
+            #[cfg(debug_assertions)]
+            let anything_down = anything_down || keys.get_pressed().next().is_some() || keys.get_just_pressed().next().is_some();
+            if !anything_down {
+                // This clean frame still reports nothing; input is live from the next one.
+                suspension.awaiting_release = false;
+            }
+        }
+        input.suspended = true;
+        input.just_pressed.clear();
+        input.pressed.clear();
+        input.nav = None;
+        input.move_stick = Vec2::ZERO;
+        input.look_stick = Vec2::ZERO;
+        input.raw_move_stick = Vec2::ZERO;
+        for state in input.devices.values_mut() {
+            state.just_pressed.clear();
+            state.pressed.clear();
+            state.suppressed.clear();
+            state.nav = None;
+            state.move_stick = Vec2::ZERO;
+            state.look_stick = Vec2::ZERO;
+        }
+    }
 }
 
 #[cfg(test)]
