@@ -11,7 +11,12 @@
 //! - `bundle [--target <triple>] [--debug]` packages every game and assembles
 //!   `dist/couch_bonbon/` (the launcher plus `games/<app>/`).
 //! - `check-bundle <bundle_dir>` runs the launcher's `--self-check` and `--check-launch`
-//!   (starts every game through the launcher's real supervisor) with a temporary data home.
+//!   (starts every game through the launcher's real supervisor) with a temporary data home
+//!   and a minimal environment (no developer tools on `PATH`).
+//! - `check-imports <dir>` lists the DLLs every `.exe` under `dir` needs and fails if one
+//!   isn't part of Windows 10 (e.g. the Visual C++ runtime).
+//! - `release [--target <triple>]` builds the release bundle, checks its imports (Windows)
+//!   and zips it to `dist/couch-bonbon-<version>-<os>-x64.zip`.
 
 use std::{
     collections::BTreeMap,
@@ -21,7 +26,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use couch_contract::{Manifest, Package};
+mod pe;
+
+use couch_contract::Package;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -33,6 +40,8 @@ fn main() -> ExitCode {
         Some("smoke") => smoke(&args[1..]),
         Some("bundle") => bundle(&args[1..]),
         Some("check-bundle") => check_bundle(&args[1..]),
+        Some("check-imports") => check_imports(&args[1..]),
+        Some("release") => release(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -49,7 +58,9 @@ const USAGE: &str = "usage:
   cargo xtask self-check <package_dir>
   cargo xtask smoke <package_dir> [--negative]
   cargo xtask bundle [--target <triple>] [--debug]
-  cargo xtask check-bundle <bundle_dir>";
+  cargo xtask check-bundle <bundle_dir>
+  cargo xtask check-imports <dir>
+  cargo xtask release [--target <triple>] [--debug]";
 
 /// Apps that are game packages (have `package/manifest.toml`), in library order.
 const GAMES: &[&str] = &["bonbon_rover", "comfort_lab"];
@@ -115,81 +126,19 @@ fn crate_version(app: &str) -> Result<String> {
 
 fn package(args: &[String]) -> Result<()> {
     let app = args.first().filter(|a| !a.starts_with("--")).ok_or(USAGE)?;
-    let target = flag_value(args, "--target");
-    let debug = args.iter().any(|a| a == "--debug");
+    let opts =
+        couch_pack::BuildOptions { target: flag_value(args, "--target"), debug: args.iter().any(|a| a == "--debug") };
     let root = workspace_root();
-    let app_dir = root.join("apps").join(app);
-    let src_manifest = app_dir.join("package").join("manifest.toml");
-    let text = fs::read_to_string(&src_manifest).map_err(|e| format!("{}: {e}", src_manifest.display()))?;
-    let manifest = Manifest::from_toml_str(&text).map_err(|e| format!("{}: {e}", src_manifest.display()))?;
-
-    let version = crate_version(app)?;
-    if manifest.package.version.to_string() != version {
-        return Err(format!(
-            "manifest version {} differs from the crate version {version}; update {}",
-            manifest.package.version,
-            src_manifest.display()
-        ));
-    }
-
-    let windows = match &target {
-        Some(t) => t.contains("windows"),
-        None => cfg!(windows),
-    };
-    let entry = if windows { &manifest.entrypoint.windows } else { &manifest.entrypoint.linux };
-    let entry = entry.as_ref().ok_or("the manifest has no entrypoint for this platform")?;
-
-    let mut cmd = Command::new(env!("CARGO"));
-    cmd.current_dir(&root).args(["build", "-p", app]);
-    if !debug {
-        cmd.arg("--release");
-    }
-    if let Some(t) = &target {
-        cmd.args(["--target", t]);
-    }
-    run(&mut cmd)?;
-
-    let mut bin_dir = root.join("target");
-    if let Some(t) = &target {
-        bin_dir.push(t);
-    }
-    bin_dir.push(if debug { "debug" } else { "release" });
-    let exe = bin_dir.join(if windows { format!("{app}.exe") } else { app.to_string() });
-
+    let game = couch_pack::find_crate(&root, Some(app))?;
     let out = root.join("dist").join("packages").join(app);
-    if out.exists() {
-        fs::remove_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    }
-    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    fs::copy(&src_manifest, out.join("manifest.toml")).map_err(|e| e.to_string())?;
-    let dest_exe = entry.split(['/', '\\']).fold(out.clone(), |acc, c| acc.join(c));
-    fs::create_dir_all(dest_exe.parent().unwrap()).map_err(|e| e.to_string())?;
-    fs::copy(&exe, &dest_exe).map_err(|e| format!("{}: {e}", exe.display()))?;
-    let assets = app_dir.join("assets");
-    if assets.is_dir() {
-        copy_dir(&assets, &out.join("assets"))?;
-    }
-    let metadata = app_dir.join("package").join("metadata");
-    if metadata.is_dir() {
-        copy_dir(&metadata, &out.join("metadata"))?;
-    }
-
-    // Validate the assembled package.
-    let pkg = Package::load(&out).map_err(|e| e.to_string())?;
-    let mut missing: Vec<String> = pkg.missing_files().into_iter().filter(|m| !m.starts_with("bin/")).collect();
-    if !dest_exe.is_file() {
-        missing.push(entry.clone());
-    }
-    if !missing.is_empty() {
-        return Err(format!("package is missing {missing:?}"));
-    }
+    let assembled = couch_pack::assemble(&game, &opts, &out)?;
     let mut files = Vec::new();
     files_under(&out, &mut files);
     let bytes: u64 = files.iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
     println!(
         "packaged {} {} -> {} ({} files, {:.1} MB)",
-        manifest.package.id,
-        manifest.package.version,
+        assembled.manifest.package.id,
+        assembled.manifest.package.version,
         out.display(),
         files.len(),
         bytes as f64 / 1e6
@@ -272,8 +221,8 @@ fn check_bundle(args: &[String]) -> Result<()> {
     let (home, cwd) = (tmp.path().join("home"), tmp.path().join("cwd"));
     fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
     let before = snapshot(&dir, &home);
-    run(clean_command(&exe, &home, &cwd).arg("--self-check"))?;
-    run(clean_command(&exe, &home, &cwd).arg("--check-launch"))?;
+    run(minimal_env(clean_command(&exe, &home, &cwd)).arg("--self-check"))?;
+    run(minimal_env(clean_command(&exe, &home, &cwd)).arg("--check-launch"))?;
     // Games and launcher write only to the data home, never into the bundle.
     if snapshot(&dir, &home) != before {
         return Err(format!("files inside {} changed during the check", dir.display()));
@@ -301,6 +250,119 @@ fn clean_command(exe: &Path, home: &Path, cwd: &Path) -> Command {
         }
     }
     cmd
+}
+
+/// Strip the environment down to what a freshly installed system has: no Rust, cargo or
+/// developer tools on `PATH`, no leftover variables. Keeps the data home.
+fn minimal_env(mut cmd: Command) -> Command {
+    let keep: &[&str] = if cfg!(windows) {
+        &[
+            "SystemRoot",
+            "windir",
+            "SystemDrive",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "ComSpec",
+            "NUMBER_OF_PROCESSORS",
+            "PROCESSOR_ARCHITECTURE",
+            "OS",
+            "USERNAME",
+        ]
+    } else {
+        &["HOME", "TMPDIR", "USER", "LANG"]
+    };
+    let kept: Vec<(String, String)> =
+        std::env::vars().filter(|(k, _)| keep.iter().any(|w| w.eq_ignore_ascii_case(k))).collect();
+    let home = cmd.get_envs().find(|(k, _)| *k == "COUCH_BONBON_HOME").and_then(|(_, v)| v.map(|v| v.to_os_string()));
+    cmd.env_clear().envs(kept);
+    if let Some(h) = home {
+        cmd.env("COUCH_BONBON_HOME", h);
+    }
+    let path = if cfg!(windows) {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        format!(r"{root}\System32;{root}")
+    } else {
+        "/usr/bin:/bin".to_string()
+    };
+    cmd.env("PATH", path);
+    cmd
+}
+
+fn exes_under(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    files_under(dir, &mut files);
+    files.retain(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")));
+    files.sort();
+    files
+}
+
+fn check_imports(args: &[String]) -> Result<()> {
+    let dir = PathBuf::from(args.first().ok_or(USAGE)?);
+    let exes = exes_under(&dir);
+    if exes.is_empty() {
+        return Err(format!("no .exe files under {}", dir.display()));
+    }
+    let mut problems = Vec::new();
+    for exe in &exes {
+        let bytes = fs::read(exe).map_err(|e| format!("{}: {e}", exe.display()))?;
+        let dlls = pe::imported_dlls(&bytes).map_err(|e| format!("{}: {e}", exe.display()))?;
+        println!("{}: {}", exe.display(), dlls.join(", "));
+        problems.extend(dlls.iter().filter_map(|d| pe::problem(d)).map(|p| format!("{}: {p}", exe.display())));
+    }
+    if problems.is_empty() {
+        println!("imports check passed ({} programs need only Windows system DLLs)", exes.len());
+        Ok(())
+    } else {
+        Err(format!("imports check failed:\n  {}", problems.join("\n  ")))
+    }
+}
+
+fn release(args: &[String]) -> Result<()> {
+    let target = flag_value(args, "--target");
+    let mut a: Vec<String> = Vec::new();
+    if let Some(t) = &target {
+        a.extend(["--target".into(), t.clone()]);
+    }
+    if args.iter().any(|x| x == "--debug") {
+        a.push("--debug".into()); // for testing the zip step only
+    }
+    bundle(&a)?;
+    let root = workspace_root();
+    let dir = root.join("dist").join("couch_bonbon");
+    let windows = match &target {
+        Some(t) => t.contains("windows"),
+        None => cfg!(windows),
+    };
+    if windows {
+        check_imports(&[dir.to_string_lossy().into_owned()])?;
+    }
+    // No debug files in a release download.
+    let mut files = Vec::new();
+    files_under(&dir, &mut files);
+    if let Some(f) = files.iter().find(|f| f.extension().is_some_and(|e| e == "pdb" || e == "d")) {
+        return Err(format!("{} must not ship", f.display()));
+    }
+    let version = crate_version(LAUNCHER)?;
+    let os = if windows { "windows" } else { "linux" };
+    let out = root.join("dist").join(format!("couch-bonbon-{version}-{os}-x64.zip"));
+    let mut executables = vec![LAUNCHER.to_string()];
+    executables.extend(GAMES.iter().map(|g| format!("games/{g}/bin/{g}")));
+    let exec_refs: Vec<&str> = executables.iter().map(String::as_str).collect();
+    let bytes = couch_archive::zip_dir(&dir, "couch_bonbon", &out, &exec_refs).map_err(|e| e.to_string())?;
+    let mut sizes: Vec<(u64, String)> = files
+        .iter()
+        .filter_map(|f| Some((f.metadata().ok()?.len(), f.strip_prefix(&dir).ok()?.display().to_string())))
+        .collect();
+    sizes.sort_by(|a, b| b.cmp(a));
+    println!("largest files:");
+    for (len, name) in sizes.iter().take(6) {
+        println!("  {:>7.1} MB  {name}", *len as f64 / 1e6);
+    }
+    println!("release -> {} ({:.1} MB)", out.display(), bytes as f64 / 1e6);
+    Ok(())
 }
 
 fn self_check(args: &[String]) -> Result<()> {

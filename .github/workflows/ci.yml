@@ -39,18 +39,31 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # Contract + runtime logic, headless gamepad / join-screen tests, launcher registry and
-      # supervisor tests with real child processes (no GPU needed).
-      - run: cargo test -p couch_contract -p couch_core -p bonbon_rover -p couch_launcher
-      - name: Build the bundle (launcher + games)
-        run: cargo xtask bundle
+      # supervisor tests with real child processes (no GPU needed), archive safety, packager,
+      # and the PE import reader.
+      - run: cargo test -p couch_contract -p couch_core -p bonbon_rover -p couch_launcher -p couch_archive -p couch_pack -p cargo-couch -p xtask
+      # Release bundle (static C runtime), DLL import check against Windows' own DLLs, and
+      # the release zip.
+      - name: Build the release (bundle + import check + zip)
+        run: cargo xtask release
       - name: Self-check Bonbon Rover (no window, no GPU)
         run: cargo xtask self-check dist/couch_bonbon/games/bonbon_rover
       - name: Self-check Comfort Lab (no window, no GPU)
         run: cargo xtask self-check dist/couch_bonbon/games/comfort_lab
       # The launcher starts every game through its real supervisor with the launch contract
-      # (--check-launch); the only Windows evidence for the launch path before hardware tests.
+      # (--check-launch), with a minimal environment (no developer tools on PATH).
       - name: Launcher checks (registry scan + real launches)
         run: cargo xtask check-bundle dist/couch_bonbon
+      # The release zip, unpacked where a user might put it: a folder name with a space and
+      # an accented letter.
+      - name: Launcher checks from the unpacked release zip
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter "couch-bonbon-*-windows-x64.zip" | Select-Object -First 1
+          $dest = Join-Path $env:RUNNER_TEMP ("Couch Bonb" + [char]0x00F3 + "n test")
+          Expand-Archive -Path $zip.FullName -DestinationPath $dest -Force
+          cargo xtask check-bundle (Join-Path $dest "couch_bonbon")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: couch-bonbon-windows-x64

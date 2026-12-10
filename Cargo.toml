@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "xtask"]
+members = ["crates/*", "apps/*", "tools/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,6 +18,10 @@ thiserror = "2"
 tempfile = "3"
 couch_contract = { path = "crates/couch_contract" }
 couch_core = { path = "crates/couch_core" }
+couch_archive = { path = "crates/couch_archive" }
+couch_pack = { path = "crates/couch_pack" }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+sha2 = "0.11"
 
 [workspace.lints.rust]
 # `deny`, not `forbid`: couch_core::platform needs one Windows API call.

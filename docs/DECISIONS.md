@@ -111,3 +111,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Date:** 2026-12-10.
 - **Decision:** The owner cannot test yet and asked to postpone hardware testing until Phase 4 is built. Phases 1–4 are then tested together on the TV laptop (and the Phase 4 clean secondary machine); fixes follow that test. Supersedes D-020/D-023's "fixes before Phase 4".
 - **Consequence:** Phase 4 builds on behaviour no one has seen on Windows hardware yet, above all focus return after a game (Phase 3 checklist item 1). Phase 4 avoids changing that path, and the combined checklist keeps it first.
+
+## D-025 Phase 4 plan approved (confirmed by owner)
+- **Date:** 2026-12-10.
+- **Decision:** The owner approved `docs/plans/phase-4.md` with both proposed defaults: the launcher unpacks `.couch` files from the packages folder automatically into a private folder; the crash test is a Comfort Lab menu item only. Hardware testing of Phases 1–4 follows Phase 4 (D-024).

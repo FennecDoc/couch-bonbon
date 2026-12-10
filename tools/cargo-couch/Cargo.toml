@@ -1,0 +1,19 @@
+[package]
+name = "cargo-couch"
+description = "cargo couch: pack, check and unpack Couch Bonbon game packages (.couch)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "cargo-couch"
+path = "src/main.rs"
+
+[dependencies]
+couch_contract.workspace = true
+couch_archive.workspace = true
+couch_pack.workspace = true
+
+[lints]
+workspace = true

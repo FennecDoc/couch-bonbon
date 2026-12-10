@@ -1,0 +1,18 @@
+[package]
+name = "couch_pack"
+description = "Assembles a game package folder from a game crate and writes .couch files (used by cargo couch and xtask)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+couch_contract.workspace = true
+couch_archive.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
