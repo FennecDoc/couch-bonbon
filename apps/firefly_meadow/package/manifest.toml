@@ -1,0 +1,21 @@
+# Firefly Meadow — package manifest (field reference: docs/MANIFEST.md)
+[package]
+id = "org.couchbonbon.firefly_meadow"
+version = "0.1.0"
+name = "Firefly Meadow"
+synopsis = "Steer a glowing lantern through a night meadow and catch drifting fireflies into a shared jar. A calm 2D game for 1 to 4 players."
+runtime_version_req = "^0.1"
+
+[entrypoint]
+windows = "bin/firefly_meadow.exe"
+linux = "bin/firefly_meadow"
+
+[media]
+hero = "metadata/hero.png"
+icon = "metadata/icon.png"
+
+[capabilities]
+players = { min = 1, max = 4 }
+supported_controllers = ["DualSense", "SwitchPro", "GenericGamepad"]
+save_namespace = "firefly_meadow"
+target_fps = 60

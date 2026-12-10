@@ -63,7 +63,7 @@ const USAGE: &str = "usage:
   cargo xtask release [--target <triple>] [--debug]";
 
 /// Apps that are game packages (have `package/manifest.toml`), in library order.
-const GAMES: &[&str] = &["bonbon_rover", "comfort_lab"];
+const GAMES: &[&str] = &["bonbon_rover", "comfort_lab", "firefly_meadow"];
 const LAUNCHER: &str = "couch_launcher";
 
 fn workspace_root() -> PathBuf {
@@ -233,6 +233,9 @@ with the reason.
 If something goes wrong
 -----------------------
 If a game crashes, the launcher comes back and says what happened.
+If a game freezes (the picture stops), hold Select + Pause together for 3 seconds
+(Create + Options on a DualSense, - and + on a Switch controller) to close it.
+If even that doesn't work, close it with Alt+F4 on the keyboard.
 Logs:
     %APPDATA%\\couch_bonbon\\saves\\launcher\\logs\\         the launcher (couch.log, panic.log)
     %APPDATA%\\couch_bonbon\\saves\\launcher\\logs\\games\\   each game's last run
@@ -556,6 +559,7 @@ mod tests {
         assert!(t.contains(r"%APPDATA%\couch_bonbon\packages\"));
         assert!(t.contains(r#""More info", then "Run anyway""#));
         assert!(t.contains(r".\couch_launcher.exe --check-launch"));
+        assert!(t.contains("hold Select + Pause together for 3 seconds"));
         assert!(!t.contains(r"\\"));
     }
 }

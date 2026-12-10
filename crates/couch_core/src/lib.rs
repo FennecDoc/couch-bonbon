@@ -25,6 +25,7 @@ pub mod display;
 pub mod glyphs;
 pub mod input;
 pub mod join;
+pub mod lifeline;
 pub mod menu;
 pub mod package;
 pub mod perf;
@@ -98,11 +99,28 @@ pub fn couch_app(config: CouchAppConfig) -> App {
     diagnostics::set_app_title(&config.title);
     if boot.session.launch.is_some() {
         platform::suppress_crash_dialogs();
+        platform::disable_window_ghosting();
     }
     let self_check = std::env::args().any(|a| a == "--self-check");
     let crash = std::env::args().any(|a| a == "--crash-test");
+    let freeze = std::env::args().find_map(|a| match a.as_str() {
+        "--freeze-test" => Some(false),
+        "--freeze-test=hold" => Some(true),
+        _ => None,
+    });
+    // Games started by the launcher can be closed from the controller when they freeze (D-028).
+    if boot.session.launch.is_some() && boot.comfort.input.lifeline {
+        lifeline::start(lifeline::LifelineOptions {
+            log_path: &boot.session.logs_dir.join("couch.log"),
+            simulate_hold: freeze == Some(true)
+                || (cfg!(debug_assertions) && std::env::var("COUCH_LIFELINE_SIMULATE").is_ok_and(|v| v == "1")),
+        });
+    }
     if self_check && crash {
         crash_test();
+    }
+    if self_check && freeze.is_some() {
+        lifeline::freeze_forever();
     }
     if self_check {
         std::process::exit(self_check::run(&config, &boot));
@@ -118,7 +136,25 @@ pub fn couch_app(config: CouchAppConfig) -> App {
     if crash {
         app.add_systems(Update, crash_after_first_frames);
     }
+    if freeze.is_some() {
+        app.add_systems(Update, freeze_after_first_frames);
+    }
     app
+}
+
+/// `--freeze-test` with a window: stop drawing for good once frames render.
+fn freeze_after_first_frames(mut frames: Local<u32>) {
+    *frames += 1;
+    if *frames == 30 {
+        freeze_test();
+    }
+}
+
+/// Stop the game for good, as a frozen game would, so closing it from the controller can
+/// be checked (Comfort Lab's "Freeze test" menu item and `--freeze-test`).
+pub fn freeze_test() -> ! {
+    bevy::log::warn!("Freeze test: this game stops responding now; hold Select + Pause for 3 seconds to close it");
+    lifeline::freeze_forever()
 }
 
 /// Panic on purpose, so the launcher's crash notice can be checked (Comfort Lab's
@@ -189,7 +225,10 @@ impl Plugin for CouchCorePlugin {
                 ),
             )
             .add_systems(Update, settings::reload_comfort.before(display::update_ui_scale))
-            .add_systems(Last, (settings::persist_comfort, hand_focus_back_on_exit, diagnostics::mark_first_frame));
+            .add_systems(
+                Last,
+                (settings::persist_comfort, hand_focus_back_on_exit, diagnostics::mark_first_frame, lifeline::beat),
+            );
         #[cfg(debug_assertions)]
         app.add_plugins(script::ScriptPlugin);
     }

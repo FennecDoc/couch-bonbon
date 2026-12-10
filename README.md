@@ -6,7 +6,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 - Decisions (override the spec): [`docs/DECISIONS.md`](docs/DECISIONS.md)
 - Phase plans: [`docs/plans/`](docs/plans/)
 - Package manifest reference: [`docs/MANIFEST.md`](docs/MANIFEST.md)
-- Phase 1 digest: [`docs/Phase-1-Digest.pdf`](docs/Phase-1-Digest.pdf) · Phase 1 + 2 test guide: [`docs/Phase-2-Digest.pdf`](docs/Phase-2-Digest.pdf) · Phases 1–3 test guide: [`docs/Phase-3-Digest.pdf`](docs/Phase-3-Digest.pdf) · Phases 1–4 test guide: [`docs/Phase-4-Digest.pdf`](docs/Phase-4-Digest.pdf)
+- Phase 1 digest: [`docs/Phase-1-Digest.pdf`](docs/Phase-1-Digest.pdf) · Phase 1 + 2 test guide: [`docs/Phase-2-Digest.pdf`](docs/Phase-2-Digest.pdf) · Phases 1–3 test guide: [`docs/Phase-3-Digest.pdf`](docs/Phase-3-Digest.pdf) · Phases 1–4 test guide: [`docs/Phase-4-Digest.pdf`](docs/Phase-4-Digest.pdf) · Phases 1–5 test guide: [`docs/Phase-5-Digest.pdf`](docs/Phase-5-Digest.pdf)
 - Making `.couch` game files: [`docs/PACKAGING.md`](docs/PACKAGING.md)
 
 ## Workspace
@@ -18,6 +18,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 | `crates/couch_launcher` | The 10-foot launcher: finds game packages, library carousel, starts games as separate processes |
 | `apps/comfort_lab` | Phase 1 demo, now also a game package: TV display, controller prompts, comfort filters |
 | `apps/bonbon_rover` | Phase 2 game package: a 1–2 player arena game (source + `package/manifest.toml`) |
+| `apps/firefly_meadow` | Phase 5 example 2D game: a calm co-op game for 1–4 players |
 | `crates/couch_archive` | Bevy-free `.couch` (zip) reader and writer with the safety checks |
 | `crates/couch_pack` | Builds, assembles and checks game packages (used by `cargo couch` and `xtask`) |
 | `tools/cargo-couch` | `cargo couch pack / check / unpack` ([`docs/PACKAGING.md`](docs/PACKAGING.md)) |
@@ -27,7 +28,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 
 ### Option A — download the CI build
 1. On GitHub, open **Actions → CI**, pick the latest green run on the branch, and download
-   `couch-bonbon-windows-x64`: the launcher plus both games (Bonbon Rover, Comfort Lab).
+   `couch-bonbon-windows-x64`: the launcher plus three games (Bonbon Rover, Comfort Lab, Firefly Meadow).
    Nothing else needs installing: no Visual C++ runtime, no Rust. The laptop needs a GPU with
    DirectX 12 or Vulkan.
 2. Unzip it anywhere (a USB stick is fine) and keep the folder together. Double-click
@@ -81,6 +82,12 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 - If a game crashes, the launcher comes back with a notice saying what happened (the game's
   last error, or its exit code in plain words) and offers **Back to library** or **Try again**.
   Comfort Lab's menu has a **Crash test** item to see this on purpose.
+- **If a game freezes** (the picture stops), hold **Select + Pause** together for 3 seconds
+  (Create + Options on a DualSense, − and + on a Switch controller). The game closes and the
+  launcher says "You closed … with the controller." A game that is still running ignores this
+  (use its pause menu to quit). Comfort Lab's menu has a **Freeze test** item to try it. If a
+  game is so stuck that even this doesn't work, Alt+F4 on the keyboard still closes it. To switch
+  this off, set `lifeline = false` under `[input]` in `comfort.toml`.
 - More games: put a `.couch` file (or a package folder with `manifest.toml`) in
   `%APPDATA%\couch_bonbon\packages\`. A new `.couch` file shows as **Getting ready…** for a
   moment while it's checked and unpacked ([`docs/PACKAGING.md`](docs/PACKAGING.md)).
@@ -100,8 +107,15 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 - Saves (`records.json`) and the log: `%APPDATA%\couch_bonbon\saves\bonbon_rover\`.
   The diagnostics overlay now also shows frame pacing (median / 99% / worst frame time, late frames).
 
+### Firefly Meadow
+- An original, calm 2D game for 1 to 4 players together. Each player steers a glowing lantern
+  with the left stick; fireflies that come close are caught into the shared jar. Gusts of wind
+  scatter the fireflies near them. Rounds last 90 seconds; nobody loses.
+- Joining works as in Bonbon Rover (up to four players). The fullest jar for each number of
+  players is saved in `%APPDATA%\couch_bonbon\saves\firefly_meadow\records.json`.
+
 ### Please report back (hardware sign-off)
-See `docs/Phase-4-Digest.pdf` for the full combined Phases 1–4 checklist.
+See `docs/Phase-5-Digest.pdf` for the full combined Phases 1–5 checklist.
 1. Does it fill the TV at native resolution, without tearing or stutter?
 2. With a DualSense, then a Switch Pro: do the prompts switch to shapes/letters automatically? Which family does the diagnostics overlay show, and what vendor/product ids?
 3. Is the **bottom** face button "confirm" on both pads? (If Switch Pro A/B feel swapped, note it.)
@@ -115,6 +129,7 @@ See `docs/Phase-4-Digest.pdf` for the full combined Phases 1–4 checklist.
 cargo test --workspace
 cargo run -p comfort_lab -- --windowed
 cargo run -p bonbon_rover -- --windowed
+cargo run -p firefly_meadow -- --windowed
 cargo run -p couch_launcher -- --windowed   # scans target/debug/games (empty) and the user packages folder
 cargo xtask bundle --debug                  # dist/couch_bonbon: launcher + games/ (use this to try the launcher)
 cargo xtask check-bundle dist/couch_bonbon  # launcher --self-check and --check-launch, clean data home and minimal PATH
@@ -128,7 +143,10 @@ xvfb-run -a cargo xtask smoke dist/packages/bonbon_rover --negative  # must dete
 
 Debug builds only: `COUCH_FAKE_PADS=playstation,nintendo` connects simulated controllers and
 `COUCH_SCRIPT="3 0 tap South; 5 1 axis LeftStickX 0.8"` drives them (see `crates/couch_core/src/script.rs`);
-`COUCH_AUTOSHOT_SECS=12` takes the screenshot after 12 s; `BONBON_ROUND_SECS` shortens rounds.
+`COUCH_AUTOSHOT_SECS=12` takes the screenshot after 12 s; `BONBON_ROUND_SECS` / `FIREFLY_ROUND_SECS`
+shorten rounds; `FIREFLY_PHOTO=1` hides Firefly Meadow's UI (package art);
+`COUCH_LIFELINE_SIMULATE=1` (via `COUCH_CHILD_ENV`) simulates the close-from-controller hold in a
+launched game. `comfort_lab --freeze-test[=hold]` freezes on purpose (all builds).
 The launcher removes these variables before starting a game; in debug builds
 `COUCH_CHILD_ENV="COUCH_AUTOSHOT=g.png|COUCH_AUTOSHOT_SECS=40"` passes chosen ones through.
 `COUCH_UNPACK_DELAY_SECS=20` holds new `.couch` files at "Getting ready…" for that long.

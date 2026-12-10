@@ -32,7 +32,8 @@ pub struct MenuConfig {
     pub quit_exits: bool,
     /// Read-only "System" lines shown under the settings (empty: hidden).
     pub system_lines: Vec<String>,
-    /// Offer "Crash test (closes the game)": only for test games (Comfort Lab).
+    /// Offer "Crash test (closes the game)" and "Freeze test (stops the game)": only for
+    /// test games (Comfort Lab).
     pub crash_test: bool,
 }
 
@@ -226,6 +227,7 @@ enum MenuButton {
     Reset,
     Quit,
     CrashTest,
+    FreezeTest,
 }
 
 pub(crate) struct MenuPlugin;
@@ -351,6 +353,7 @@ fn spawn_menu(
     ];
     if config.crash_test {
         buttons.push(menu_button(MenuButton::CrashTest, "Crash test (closes the game)".into()));
+        buttons.push(menu_button(MenuButton::FreezeTest, "Freeze test (stops the game)".into()));
     }
     let system = (!config.system_lines.is_empty()).then(|| system_panel(&config.system_lines, fonts));
     commands
@@ -542,6 +545,7 @@ fn on_activate(
             quit_requested.write(MenuQuitRequested);
         }
         Ok(MenuButton::CrashTest) => crate::crash_test(),
+        Ok(MenuButton::FreezeTest) => crate::freeze_test(),
         Err(_) => {}
     }
 }

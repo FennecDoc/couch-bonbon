@@ -15,6 +15,10 @@ pub const LAUNCH_ENV: &str = "COUCH_LAUNCH";
 /// Exit code of a game that refuses a launch context it can't accept (sysexits EX_CONFIG).
 pub const LAUNCH_REFUSED_EXIT: i32 = 78;
 
+/// Exit code of a game the player closed from the controller because it had stopped
+/// responding (hold Select + Pause, D-028). Added in contract 0.1.1.
+pub const CLOSED_BY_PLAYER_EXIT: i32 = 79;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LaunchContext {
     /// Contract version of the launcher that started this game.

@@ -701,7 +701,7 @@ fn on_game_ended(
             if !exit.success {
                 let text = read_tail(&log, 64 * 1024);
                 dialog.open(Dialog::Crash {
-                    title: format!("{title} closed unexpectedly"),
+                    title: crate::crash::notice_title(&title, &exit),
                     what: crate::crash::what_happened(&exit, &text),
                     log: log.display().to_string(),
                     id,

@@ -110,3 +110,16 @@ A manifest's `runtime_version_req` says which Couch Bonbon versions the game was
    changed since it was listed.
 3. **In the game:** a game given a launch contract it wasn't built for stops at once with
    exit code 78 and a one-line reason; the launcher's notice says "It refused to start".
+
+## Exit codes the launcher understands
+
+| Code | Meaning | Launcher shows |
+|---|---|---|
+| 0 | Normal quit | Nothing, back to the library |
+| 78 | Refused the launch contract (contract 0.1.0) | "It refused to start: …" |
+| 79 | Closed by the player from the controller after freezing (contract 0.1.1, D-028) | "You closed … with the controller" |
+| 101 | Rust panic | "… closed unexpectedly" with the panic message |
+| other | Any other failure | "… closed unexpectedly" with the code in plain words |
+
+Games built with `couch_core` get 78 and 79 for free. A game that isn't built with
+`couch_core` can't be closed from the controller; Alt+F4 still works.

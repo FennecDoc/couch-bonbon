@@ -10,7 +10,9 @@
 //! - Hold Select: diagnostics overlay (controller ids, monitor, refresh rate).
 //!
 //! Flags: `--windowed` (desktop window), `--open-menu` (start with the menu open),
-//! `--crash-test` (crash on purpose after the first frames, to test the launcher).
+//! `--crash-test` (crash on purpose after the first frames, to test the launcher),
+//! `--freeze-test` (stop responding after the first frames; `=hold` also simulates the
+//! controller hold that closes it).
 
 use bevy::{core_pipeline::tonemapping::Tonemapping, post_process::bloom::Bloom, prelude::*};
 use couch_core::{
@@ -24,8 +26,8 @@ fn main() {
     if std::env::args().any(|a| a == "--open-menu") {
         app.insert_resource(CouchPaused(true));
     }
-    // Comfort Lab is the test room: its menu also offers a crash test (Phase 4), so the
-    // launcher's recovery notice can be checked on the TV.
+    // Comfort Lab is the test room: its menu also offers a crash test (Phase 4) and a freeze
+    // test (Phase 5), so the launcher's notices can be checked on the TV.
     app.insert_resource(couch_core::MenuConfig { crash_test: true, ..default() });
     app.insert_resource(ClearColor(Color::srgb(0.02, 0.025, 0.05)))
         .init_resource::<Effects>()

@@ -1,0 +1,18 @@
+[package]
+name = "firefly_meadow"
+description = "Phase 5 example game: a calm 2D co-op game for 1–4 players built on couch_core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+bevy.workspace = true
+couch_core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

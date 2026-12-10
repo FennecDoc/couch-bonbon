@@ -137,3 +137,13 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   - Holding Select + Pause for 3 seconds closes a game only when it has stopped drawing for 2 seconds (a game thread in `couch_core` watches for it). Healthy games ignore the hold. **Replaces D-004** (keyboard only) and D-014's force-kill line.
   - The launcher-side backup (for a game whose whole process is stuck) waits for the hardware test, which shows whether the launcher gets controller input in the background on Windows.
   - Firefly Meadow, an original 2D co-op game, ships in the release zip.
+
+## D-029 Phase 5 build defaults (default, owner can veto)
+- **Date:** 2026-12-10.
+- **Decision:**
+  - Contract **0.1.1**: exit code 79 means "closed by the player"; comfort `[input] lifeline` (default on). Additions only, so 0.1.0 and 0.1.1 launchers and games accept each other.
+  - The game's watcher writes one line to the game's own log and its last-run log, then ends the process at once (no exit handlers); it only runs in games started by the launcher.
+  - Windows: games started by the launcher switch off "Not Responding" window ghosting, so the frozen window keeps the focus and the controller input.
+  - The launcher logs how many controller button changes reached it while a game was in front (diagnostics only).
+  - Debug-only hooks: `COUCH_LIFELINE_SIMULATE`, `FIREFLY_ROUND_SECS`, `FIREFLY_PHOTO`. Test flag `--freeze-test[=hold]` in all builds, like `--crash-test`.
+- **Details:** `docs/plans/phase-5.md`, "Status" and "Deviations found while building".

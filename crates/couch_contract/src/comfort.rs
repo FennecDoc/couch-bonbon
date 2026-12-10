@@ -66,6 +66,9 @@ pub struct InputSettings {
     pub response_curve: ResponseCurve,
     /// Button-prompt style. `Auto` follows the last-used controller.
     pub glyph_style: GlyphStyle,
+    /// Let the player close a game that stopped responding by holding Select + Pause for
+    /// 3 seconds (D-028). `false` switches the game's extra controller reader off entirely.
+    pub lifeline: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -134,6 +137,7 @@ impl Default for InputSettings {
             outer_deadzone: 0.95,
             response_curve: ResponseCurve::Linear,
             glyph_style: GlyphStyle::Auto,
+            lifeline: true,
         }
     }
 }

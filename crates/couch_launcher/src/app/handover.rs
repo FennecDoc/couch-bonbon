@@ -13,6 +13,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use bevy::{
+    input::gamepad::GamepadButtonChangedEvent,
     prelude::*,
     window::{PrimaryWindow, WindowFocused},
     winit::{EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent},
@@ -39,6 +40,10 @@ pub struct RunningInfo {
     pub game: RunningGame,
     pub id: String,
     pub title: String,
+    /// Controller button changes the launcher saw while the game was in front. Logged when
+    /// the game ends, so the hardware test shows whether Windows gives a background window
+    /// controller input (decides the launcher-side close backup, D-028). Not acted on.
+    pub background_input: u32,
 }
 
 /// The game currently running, if any.
@@ -79,7 +84,7 @@ impl Plugin for HandoverPlugin {
             .init_resource::<WindowHasFocus>()
             .init_resource::<FocusReturn>()
             .add_systems(First, track_focus)
-            .add_systems(Update, (start_game, poll_game, return_focus).chain());
+            .add_systems(Update, (start_game, count_background_input, poll_game, return_focus).chain());
     }
 }
 
@@ -166,12 +171,19 @@ fn start_game(
             }
             let id = entry.id.clone();
             data.record_played(&id);
-            running.0 = Some(RunningInfo { game, id, title });
+            running.0 = Some(RunningInfo { game, id, title, background_input: 0 });
         }
         Err(reason) => {
             warn!("could not start {}: {reason}", entry.id);
             ended.write(GameEnded::FailedToStart { title, reason });
         }
+    }
+}
+
+fn count_background_input(mut running: ResMut<Running>, mut buttons: MessageReader<GamepadButtonChangedEvent>) {
+    let n = buttons.read().count() as u32;
+    if let Some(info) = running.0.as_mut() {
+        info.background_input = info.background_input.saturating_add(n);
     }
 }
 
@@ -190,6 +202,10 @@ fn poll_game(
     let Some(exit) = running.0.as_ref().and_then(|r| r.game.poll()) else { return };
     let Some(info) = running.0.take() else { return };
     info!("{} ended: {} after {:.0?}", info.id, exit.detail, exit.ran_for);
+    info!(
+        "while {} ran, {} controller button change(s) reached the launcher in the background",
+        info.id, info.background_input
+    );
 
     suspension.set(SUSPEND_REASON, false);
     perf.0 = false;

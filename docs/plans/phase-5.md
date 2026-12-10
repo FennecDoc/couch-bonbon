@@ -4,8 +4,30 @@ Branch: `phase-5/close-and-2d`. Not in the original spec's four phases: the owne
 the hardware test (D-024). Two items: (1) close a frozen game with the controller, replacing D-004's "use the keyboard";
 (2) a small original 2D game, because the spec promises 2D and 3D games and both current games are 3D.
 
-## Status
-Plan approved (D-028); building.
+## Status (build done, awaiting owner approval)
+| Exit criterion | Result | Evidence |
+|---|---|---|
+| Hold Select + Pause 3 s closes a game that stopped drawing; calm notice | Done (Linux; Windows CI: see below) | `lifeline` unit tests (hold timer, stale heartbeat); `--check-launch` freeze case: exit 79 after about 4 s, notice "You closed Comfort Lab with the controller"; end to end on a virtual screen: Comfort Lab ran normally for 13 s with the hold simulated (ignored), Freeze test → closed 2.0 s later → notice, focus back at once; `closed-with-controller-notice.png` |
+| A running game ignores the hold | Done | unit test `only_a_game_that_stopped_drawing_closes`; the end-to-end run above |
+| Freeze tests can't hang CI | Done | `wait_or_kill` with limits (180 s per game, 30 s for the freeze test); supervisor test `a_stuck_game_can_be_ended_and_still_reports_its_exit` |
+| Firefly Meadow: 2D game on `couch_core`, packaged, listed, in the release, self-checked | Done | 9 rule tests; bundle + `--check-launch` with three games; `cargo couch pack/check` for it in Windows CI; screenshots below |
+| Comfort filters on 2D, 175% text | Done | `firefly-night-dim-blue-light.png`, `firefly-ui-size-175.png` |
+| Tests, clippy, fmt, Windows cross-check | Done | see the final report |
+| Windows CI on the final commit | see the digest / final report | |
+| Real controllers closing a frozen game on Windows; background input to the launcher | **Not verified** | hardware test; the launcher now logs how many controller button changes reached it while a game ran |
+
+Screenshots: `docs/screenshots/phase-5/`.
+
+### Deviations found while building
+- Comfort Lab's menu offers both test items (Crash test, Freeze test) under the same switch (`MenuConfig::crash_test`).
+- Debug-only `COUCH_LIFELINE_SIMULATE=1` simulates the hold in any launched game, so the close can be checked end to
+  end through the real menu (and shows that a running game ignores it). Stripped by the launcher like the other hooks.
+- The launcher logs how many controller button changes reached it while a game was in front. Nothing acts on it; it
+  answers on the hardware test whether a launcher-side backup is possible.
+- Firefly Meadow's glows needed much lower opacity than planned (colours blend in linear space, so 6% looked like
+  20%); the moon moved to the right so the launcher's title stays readable over the game's picture.
+- The release `README.txt` gets the freeze line and "Alt+F4 if even that doesn't work".
+- Windows CI job time limit raised from 120 to 150 minutes for the fourth program.
 
 ## Exit criteria
 Build side:
@@ -81,7 +103,7 @@ can't see it, and the launcher's window is in the background.
 - Simulated hold: Comfort Lab only, `--freeze-test=hold` also feeds the lifeline thread a simulated 3-second hold.
   The simulated source works even if gilrs can't start (no controllers or no input service on the CI runner).
 - `--check-launch` gains a case (Linux and Windows CI): `--freeze-test=hold` → exit 79 and the calm notice text.
-- **Every freeze test has a hard time limit:** the check kills the game after 20 s and fails with "the freeze test
+- **Every freeze test has a hard time limit:** the check kills the game after 30 s and fails with "the freeze test
   did not close"; unit tests with a child process kill it after 10 s; the end-to-end run is wrapped in a timeout. A
   broken lifeline must fail the job, not hang it.
 - End to end here with a virtual screen: launcher → Comfort Lab → Freeze test → simulated hold → back in the

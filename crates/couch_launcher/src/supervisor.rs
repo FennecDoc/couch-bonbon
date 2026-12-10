@@ -4,16 +4,27 @@
 //! working directory, and writes stdout/stderr to a log file. A background thread waits
 //! for it and reports the exit over a channel, then calls `wake` so the launcher's event
 //! loop reacts at once instead of on its next low-power tick.
+//!
+//! The thread checks for the exit every 50 ms (instead of blocking in `wait`) so that
+//! [`RunningGame::kill`] can end a game that must not run any longer (checks that
+//! overran their time limit).
 
 use std::{
     fs::File,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
 use couch_contract::{LaunchContext, launch::LAUNCH_ENV};
+
+/// How often the waiting thread checks whether the game has ended.
+const POLL_EVERY: Duration = Duration::from_millis(50);
 
 /// Development and build variables that must not leak from the launcher into a game.
 /// An explicit list (not a prefix match), so real configuration such as
@@ -29,9 +40,12 @@ pub const STRIPPED_ENV: &[&str] = &[
     "COUCH_SCRIPT",
     "COUCH_WINDOWED",
     "COUCH_CHILD_ENV",
+    "COUCH_LIFELINE_SIMULATE",
     "BONBON_PHOTO",
     "BONBON_ROUND_SECS",
     "COMFORT_LAB_PHOTO",
+    "FIREFLY_PHOTO",
+    "FIREFLY_ROUND_SECS",
     "BEVY_ASSET_ROOT",
     "CARGO_MANIFEST_DIR",
     "CARGO_PKG_NAME",
@@ -71,6 +85,7 @@ pub struct RunningGame {
     pub log_path: PathBuf,
     pub started: Instant,
     rx: Mutex<mpsc::Receiver<GameExit>>,
+    kill: Arc<AtomicBool>,
 }
 
 impl RunningGame {
@@ -82,6 +97,27 @@ impl RunningGame {
     /// Block until the game ends (checks and tests).
     pub fn wait(&self, timeout: Duration) -> Option<GameExit> {
         self.rx.lock().ok()?.recv_timeout(timeout).ok()
+    }
+
+    /// Ask the waiting thread to end the game at once. Its exit still arrives through
+    /// [`Self::poll`] / [`Self::wait`] as usual (with `success: false`).
+    pub fn kill(&self) {
+        self.kill.store(true, Ordering::SeqCst);
+    }
+
+    /// Wait up to `limit`; if the game is still running then, end it and return its exit
+    /// with `Err` (it overran). Used by checks so a stuck game fails a run instead of hanging it.
+    pub fn wait_or_kill(&self, limit: Duration) -> Result<GameExit, GameExit> {
+        if let Some(exit) = self.wait(limit) {
+            return Ok(exit);
+        }
+        self.kill();
+        Err(self.wait(Duration::from_secs(10)).unwrap_or(GameExit {
+            success: false,
+            code: None,
+            detail: "could not be ended".into(),
+            ran_for: self.started.elapsed(),
+        }))
     }
 }
 
@@ -179,14 +215,29 @@ pub fn launch(spec: &LaunchSpec, wake: impl Fn() + Send + 'static) -> Result<Run
     let pid = child.id();
     let started = Instant::now();
     let (tx, rx) = mpsc::channel();
+    let kill = Arc::new(AtomicBool::new(false));
+    let kill_flag = kill.clone();
     std::thread::Builder::new()
         .name(format!("wait-game-{pid}"))
         .spawn(move || {
-            let exit = match child.wait() {
+            let mut killed = false;
+            let status = loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => break Ok(status),
+                    Ok(None) => {}
+                    Err(e) => break Err(e),
+                }
+                if !killed && kill_flag.load(Ordering::SeqCst) {
+                    killed = true;
+                    let _ = child.kill();
+                }
+                std::thread::sleep(POLL_EVERY);
+            };
+            let exit = match status {
                 Ok(status) => GameExit {
-                    success: status.success(),
+                    success: status.success() && !killed,
                     code: status.code(),
-                    detail: describe(&status),
+                    detail: if killed { "ended by the launcher".into() } else { describe(&status) },
                     ran_for: started.elapsed(),
                 },
                 Err(e) => GameExit {
@@ -200,7 +251,7 @@ pub fn launch(spec: &LaunchSpec, wake: impl Fn() + Send + 'static) -> Result<Run
             wake();
         })
         .map_err(|e| format!("could not watch the game ({e})"))?;
-    Ok(RunningGame { pid, log_path: spec.log_path.clone(), started, rx: Mutex::new(rx) })
+    Ok(RunningGame { pid, log_path: spec.log_path.clone(), started, rx: Mutex::new(rx), kill })
 }
 
 fn open_log(path: &Path) -> std::io::Result<File> {
@@ -282,6 +333,32 @@ mod tests {
 
         let ok = launch(&shell(tmp.path(), "exit 0"), || {}).unwrap();
         assert!(ok.wait(Duration::from_secs(20)).unwrap().success);
+    }
+
+    #[test]
+    fn a_stuck_game_can_be_ended_and_still_reports_its_exit() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Long enough to be "stuck" for this test; short enough that a broken kill can't hang the run.
+        let script = if cfg!(windows) { "ping -n 30 127.0.0.1 > nul" } else { "exec sleep 30" };
+        let woke = Arc::new(AtomicBool::new(false));
+        let w = woke.clone();
+        let game = launch(&shell(tmp.path(), script), move || w.store(true, Ordering::SeqCst)).unwrap();
+        let t = Instant::now();
+        let exit = game.wait_or_kill(Duration::from_millis(300)).expect_err("still running at the limit");
+        assert!(!exit.success);
+        assert_eq!(exit.detail, "ended by the launcher");
+        assert!(t.elapsed() < Duration::from_secs(10), "ended promptly ({:?})", t.elapsed());
+        for _ in 0..100 {
+            if woke.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(woke.load(Ordering::SeqCst), "the launcher is woken for a killed game too");
+
+        // A game that ends in time is unaffected.
+        let ok = launch(&shell(tmp.path(), "exit 0"), || {}).unwrap();
+        assert!(ok.wait_or_kill(Duration::from_secs(20)).unwrap().success);
     }
 
     #[test]

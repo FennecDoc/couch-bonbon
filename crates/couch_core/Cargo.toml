@@ -11,9 +11,14 @@ couch_contract.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+# Same version as Bevy's own gamepad support; the lifeline thread reads controllers itself.
+gilrs = "0.11"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_Debug"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_Debug", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -22,6 +22,29 @@ pub fn suppress_crash_dialogs() {
     win::suppress_crash_dialogs();
 }
 
+/// Keep Windows from replacing this game's window with a "Not Responding" ghost window
+/// when it stops answering, so the game keeps the focus (and the controller input the
+/// lifeline thread reads) while the player holds the close buttons. Does nothing elsewhere.
+pub fn disable_window_ghosting() {
+    #[cfg(windows)]
+    win::disable_window_ghosting();
+}
+
+/// End this process at once with `code`, without running exit handlers or waiting for
+/// other threads: used by the lifeline thread while the main thread is stuck.
+pub fn exit_now(code: i32) -> ! {
+    #[cfg(windows)]
+    win::terminate_self(code);
+    #[cfg(unix)]
+    #[allow(unsafe_code)]
+    // SAFETY: `_exit` takes an int by value and never returns; skipping exit handlers is the point.
+    unsafe {
+        libc::_exit(code)
+    }
+    #[allow(unreachable_code)]
+    std::process::exit(code)
+}
+
 /// Show a blocking error message box (Windows only; elsewhere the console has the error).
 /// Only for programs the user started themselves: never for a game the launcher started.
 pub fn show_error_box(title: &str, message: &str) {
@@ -41,6 +64,19 @@ mod win {
         // SAFETY: plain Win32 call taking flags by value.
         unsafe {
             SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+        }
+    }
+
+    pub fn disable_window_ghosting() {
+        // SAFETY: plain Win32 call without arguments.
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DisableProcessWindowsGhosting() }
+    }
+
+    pub fn terminate_self(code: i32) {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        // SAFETY: the pseudo-handle from GetCurrentProcess is always valid for this process.
+        unsafe {
+            TerminateProcess(GetCurrentProcess(), code as u32);
         }
     }
 

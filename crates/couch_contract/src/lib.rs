@@ -15,13 +15,16 @@ pub use comfort::{
     ComfortFlags, ComfortSettings, DisplaySettings, GlyphStyle, InputSettings, PresentModePref, ResponseCurve,
 };
 pub use error::ContractError;
-pub use launch::{LAUNCH_REFUSED_EXIT, LaunchContext};
+pub use launch::{CLOSED_BY_PLAYER_EXIT, LAUNCH_REFUSED_EXIT, LaunchContext};
 pub use manifest::{Manifest, Mismatch, Package, find_package_root, mismatch};
 pub use paths::CouchPaths;
 
 /// Version of this contract. Bump the minor version (while 0.x) on any breaking change
 /// to the manifest schema, comfort schema, paths or launch protocol.
-pub const CONTRACT_VERSION: semver::Version = semver::Version::new(0, 1, 0);
+///
+/// - 0.1.1: exit code 79, "closed by the player" ([`CLOSED_BY_PLAYER_EXIT`]); comfort
+///   `[input] lifeline`. Additions only: 0.1.0 and 0.1.1 accept each other.
+pub const CONTRACT_VERSION: semver::Version = semver::Version::new(0, 1, 1);
 
 /// Folder name used under the platform config/data directories.
 pub const APP_DIR_NAME: &str = "couch_bonbon";

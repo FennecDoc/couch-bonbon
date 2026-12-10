@@ -60,9 +60,26 @@ pub fn exit_code_text(exit: &GameExit) -> String {
     }
 }
 
+/// Whether the player closed a frozen game from the controller (D-028).
+pub fn closed_by_player(exit: &GameExit) -> bool {
+    exit.code == Some(couch_contract::CLOSED_BY_PLAYER_EXIT)
+}
+
+/// Title of the notice after a game ended badly.
+pub fn notice_title(game: &str, exit: &GameExit) -> String {
+    if closed_by_player(exit) {
+        format!("You closed {game} with the controller")
+    } else {
+        format!("{game} closed unexpectedly")
+    }
+}
+
 /// One line saying what happened: the panic message if the game printed one, otherwise
 /// what the exit code means.
 pub fn what_happened(exit: &GameExit, log: &str) -> String {
+    if closed_by_player(exit) {
+        return "It had stopped responding, so holding Select + Pause closed it.".into();
+    }
     if exit.code == Some(couch_contract::LAUNCH_REFUSED_EXIT)
         && let Some(line) = log.lines().rev().find(|l| l.starts_with("couch: launch refused:"))
     {
@@ -124,6 +141,17 @@ mod tests {
         assert!(panic_message("all fine\n").is_none());
         let long = format!("thread 'main' panicked at a.rs:1:1:\n{}\n", "x".repeat(1000));
         assert_eq!(panic_message(&long).unwrap().chars().count(), MAX_CHARS);
+    }
+
+    #[test]
+    fn closing_from_the_controller_is_not_called_a_crash() {
+        let e = exit(Some(couch_contract::CLOSED_BY_PLAYER_EXIT), 40);
+        assert_eq!(notice_title("Comfort Lab", &e), "You closed Comfort Lab with the controller");
+        assert_eq!(
+            what_happened(&e, "couch: closed by the player (Select + Pause held) after 12.0 s without a frame\n"),
+            "It had stopped responding, so holding Select + Pause closed it."
+        );
+        assert_eq!(notice_title("Comfort Lab", &exit(Some(3), 40)), "Comfort Lab closed unexpectedly");
     }
 
     #[test]
