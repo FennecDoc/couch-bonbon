@@ -9,10 +9,10 @@ Branch: `phase-4/packaging`. Hardware testing of Phases 1–4 is done together a
 | Launcher picks up `.couch` files; bad ones greyed out | Done | `getting-ready-card.png`, `damaged-couch-file.png`; packed game unpacked and played end to end; 11 archive safety tests |
 | Version checks at scan, launch and game start | Done | `version_matrix`, `version_gate_at_scan`, `launch_preflight_rereads_the_package`, `a_game_built_for_another_contract_refuses`; `--check-launch` runs a game with contract 0.99.0 → exit 78, "It refused to start" |
 | Crash → recovery notice with the panic message, Try again / Back | Done on Linux (Xvfb + openbox) | in-game Crash test end to end; Try again relaunches; focus back in ~1 s; `crash-recovery-notice.png`, `crash-recovery-ui-size-175.png`; `--check-launch` crash case (exit 101) on Linux and in Windows CI |
-| Release zip; no VC++ runtime; DLL allowlist; stripped environment | Done here; Windows CI: see below | `cargo xtask release`; static CRT; `check-imports`; release zip unpacked into “Couch Bonbón test” and `check-bundle` run with a minimal PATH (passed on Linux) |
+| Release zip; no VC++ runtime; DLL allowlist; stripped environment | Done (Linux and Windows CI) | `cargo xtask release`; static CRT; `check-imports` (“3 programs need only Windows system DLLs”); release zip unpacked into “Couch Bonbón test” and `check-bundle` run with a minimal PATH — passed on Linux and in Windows CI |
 | Size measured, trimmed where safe | Done | see "Size" below |
-| Tests, clippy, fmt, Windows cross-check | Done | 131 tests; clippy clean for Linux and the Windows target |
-| Windows CI on the final commit | see the digest / final report | |
+| Tests, clippy, fmt, Windows cross-check | Done | 132 tests (Linux and Windows CI); clippy clean for Linux and the Windows target |
+| Windows CI on the final commit | Done | run 48531867127 (commit db5ea5d): both jobs green; launch checks: failing game reported (exit 1), contract 0.99.0 refused (exit 78, “It refused to start: the launcher uses contract 0.99.0, but this game was built for contract 0.1.0”), crash test reached the notice (exit 101); Comfort Lab `.couch` packed (28.4 MB), checked, unpacked and self-checked |
 | Clean Windows laptop, SmartScreen, native-crash dialogs, second laptop's GPU | **Not verified** | hardware test (D-024) |
 
 Screenshots: `docs/screenshots/phase-4/`.
@@ -22,7 +22,9 @@ Screenshots: `docs/screenshots/phase-4/`.
   About 37 MB of each program was the symbol table. With `strip = "symbols"` in the release profile each
   program is about 84 MB (measured on the real launcher binary).
 - Windows: symbols already go into `.pdb` files, which are refused from the release, so the trim changes little
-  there. CI prints the largest files of the release zip in the "Build the release" step.
+  there. Measured in Windows CI (run 48531867127): release zip **85.0 MB**, 251.7 MB unpacked (20 files);
+  `couch_launcher.exe` 83.4 MB, `bonbon_rover.exe` 83.4 MB, `comfort_lab.exe` 82.1 MB, pictures about 2.5 MB.
+  Comfort Lab as a `.couch` file: 28.4 MB (83.4 MB unpacked).
 - Not done: removing unused Bevy features per program. Most of each program is Bevy itself (three
   copies, one per program); trimming features risks breaking rendering on hardware we haven't tested, so
   it waits until after the hardware test.
