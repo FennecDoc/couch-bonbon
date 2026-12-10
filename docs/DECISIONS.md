@@ -106,3 +106,8 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Date:** 2026-12-10.
 - **Decision:** The owner approved Phase 3 (launcher) and it was merged into `main`. D-022's library defaults stand unless the owner vetoes them.
 - **Consequence:** Combined hardware testing of Phases 1–3 is next (`docs/Phase-3-Digest.pdf`); fixes from it follow before Phase 4.
+
+## D-024 Hardware testing moves after Phase 4
+- **Date:** 2026-12-10.
+- **Decision:** The owner cannot test yet and asked to postpone hardware testing until Phase 4 is built. Phases 1–4 are then tested together on the TV laptop (and the Phase 4 clean secondary machine); fixes follow that test. Supersedes D-020/D-023's "fixes before Phase 4".
+- **Consequence:** Phase 4 builds on behaviour no one has seen on Windows hardware yet, above all focus return after a game (Phase 3 checklist item 1). Phase 4 avoids changing that path, and the combined checklist keeps it first.
