@@ -26,6 +26,15 @@ use crate::ui::{CouchFonts, FitToScreen, bold_text, hint_bar, text, theme};
 pub struct JoinRequest {
     pub min: usize,
     pub max: usize,
+    /// A controller that already pressed Confirm to get here (e.g. on a title screen);
+    /// it starts out joined.
+    pub first: Option<PadId>,
+}
+
+impl JoinRequest {
+    pub fn new(min: usize, max: usize) -> Self {
+        Self { min, max, first: None }
+    }
 }
 
 /// Which controller plays which player. Index = player number − 1.
@@ -247,11 +256,30 @@ struct JoinRoot;
 #[derive(Component)]
 struct ReconnectRoot;
 
-fn start_join(mut commands: Commands, request: Option<Res<JoinRequest>>, state: Option<Res<JoinState>>) {
+fn start_join(
+    mut commands: Commands,
+    request: Option<Res<JoinRequest>>,
+    state: Option<Res<JoinState>>,
+    input: Res<CouchInput>,
+) {
     if let Some(r) = request
         && state.is_none()
     {
-        commands.insert_resource(JoinState::new(r.min, r.max));
+        let mut state = JoinState::new(r.min, r.max);
+        if let Some(first) = r.first
+            && state.max > 1
+            && let Some(dev) = input.device(first)
+        {
+            state.apply(first, dev.family, JoinInput::Confirm);
+        }
+        if let (Some(first), 1) = (r.first, state.max) {
+            // Single player: whoever pressed Confirm to get here is Player 1.
+            commands.insert_resource(PlayerSlots { slots: vec![Some(first)] });
+            commands.remove_resource::<JoinRequest>();
+            commands.write_message(JoinOutcome::Ready);
+            return;
+        }
+        commands.insert_resource(state);
         commands.remove_resource::<PlayerSlots>();
         commands.remove_resource::<ReconnectNeeded>();
     }
@@ -518,7 +546,7 @@ fn card(e: &Entry, col: Column) -> impl Bundle {
                 Children::spawn((
                     SpawnIter(
                         (!e.ready && col != Column::Tray)
-                            .then(|| (ButtonGlyph(CouchAction::Confirm), GlyphFamilyOverride(e.family)))
+                            .then_some((ButtonGlyph(CouchAction::Confirm), GlyphFamilyOverride(e.family)))
                             .into_iter(),
                     ),
                     Spawn(text(status, theme::FONT_MIN, if e.ready { theme::TEXT } else { theme::TEXT_DIM })),
@@ -654,10 +682,7 @@ mod tests {
     #[test]
     fn four_player_layout_moves_past_taken_slots() {
         let mut s = JoinState::new(1, 4);
-        assert_eq!(
-            s.columns(),
-            vec![Column::Slot(0), Column::Slot(1), Column::Tray, Column::Slot(2), Column::Slot(3)]
-        );
+        assert_eq!(s.columns(), vec![Column::Slot(0), Column::Slot(1), Column::Tray, Column::Slot(2), Column::Slot(3)]);
         s.apply(pad(1), PS, JoinInput::Confirm);
         s.apply(pad(1), PS, JoinInput::Right); // → P3
         s.apply(pad(2), NS, JoinInput::Confirm);

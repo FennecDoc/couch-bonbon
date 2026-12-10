@@ -140,13 +140,16 @@ pub struct CouchInputPlugin;
 
 impl Plugin for CouchInputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CouchInput>().init_resource::<GameplayGate>().configure_sets(PreUpdate, crate::CouchSystems::Input).add_systems(
-            PreUpdate,
-            (track_pads, update_couch_input)
-                .chain()
-                .in_set(crate::CouchSystems::Input)
-                .after(bevy::input::InputSystems),
-        );
+        app.init_resource::<CouchInput>()
+            .init_resource::<GameplayGate>()
+            .configure_sets(PreUpdate, crate::CouchSystems::Input)
+            .add_systems(
+                PreUpdate,
+                (track_pads, update_couch_input)
+                    .chain()
+                    .in_set(crate::CouchSystems::Input)
+                    .after(bevy::input::InputSystems),
+            );
     }
 }
 
@@ -196,9 +199,16 @@ impl PadState {
     pub fn nav(&self) -> Option<CompassOctant> {
         self.nav
     }
-    fn update_nav(&mut self, dir: Vec2, dt: f32) {
+    fn update_nav(&mut self, dir: Vec2, tap: Option<CompassOctant>, dt: f32) {
         self.nav = None;
         let held = to_octant(dir);
+        if held.is_none()
+            && let Some(t) = tap
+        {
+            // Pressed and released within one frame (slow frame): still one step.
+            self.nav = Some(t);
+            return;
+        }
         if held != self.nav_held {
             self.nav_held = held;
             self.nav = held;
@@ -310,6 +320,19 @@ impl CouchInput {
     }
 }
 
+/// A D-pad direction pressed this frame (even if already released again).
+fn dpad_tap(pad: &Gamepad) -> Option<CompassOctant> {
+    [
+        (GamepadButton::DPadUp, CompassOctant::North),
+        (GamepadButton::DPadDown, CompassOctant::South),
+        (GamepadButton::DPadLeft, CompassOctant::West),
+        (GamepadButton::DPadRight, CompassOctant::East),
+    ]
+    .into_iter()
+    .find(|(b, _)| pad.just_pressed(*b))
+    .map(|(_, d)| d)
+}
+
 fn to_octant(v: Vec2) -> Option<CompassOctant> {
     if v.length() < NAV_THRESHOLD {
         return None;
@@ -405,7 +428,8 @@ pub(crate) fn update_couch_input(
         if dpad != Vec2::ZERO {
             state.move_stick = dpad.normalize_or_zero();
         }
-        state.update_nav(state.move_stick, dt);
+        let tap = dpad_tap(pad);
+        state.update_nav(state.move_stick, tap, dt);
     }
     #[cfg(debug_assertions)]
     {
@@ -429,7 +453,7 @@ pub(crate) fn update_couch_input(
         )
         .normalize_or_zero();
         state.look_stick = Vec2::ZERO;
-        state.update_nav(state.move_stick, dt);
+        state.update_nav(state.move_stick, None, dt);
     }
     input.devices.retain(|id, _| seen.contains(id));
     for state in input.devices.values_mut() {
@@ -460,7 +484,9 @@ pub(crate) fn update_couch_input(
     }
 
     let mut dir_vec = Vec2::ZERO;
+    let mut tap = None;
     for (entity, pad) in &gamepads {
+        tap = tap.or(dpad_tap(pad));
         for action in CouchAction::ALL {
             let b = action.gamepad_button();
             if pad.just_pressed(b) {
@@ -526,8 +552,9 @@ pub(crate) fn update_couch_input(
 
     // Navigation with hold-to-repeat.
     let held = to_octant(dir_vec);
-    let dt = time.delta_secs();
-    if held != input.nav_held {
+    if held.is_none() && tap.is_some() {
+        input.nav = tap;
+    } else if held != input.nav_held {
         input.nav_held = held;
         input.nav = held;
         input.nav_timer = NAV_INITIAL_DELAY;

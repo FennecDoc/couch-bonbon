@@ -28,6 +28,8 @@ pub mod join;
 pub mod menu;
 pub mod package;
 pub mod saves;
+#[cfg(debug_assertions)]
+mod script;
 pub mod self_check;
 pub mod settings;
 pub mod ui;
@@ -155,6 +157,8 @@ impl Plugin for CouchCorePlugin {
                 ),
             )
             .add_systems(Last, settings::persist_comfort);
+        #[cfg(debug_assertions)]
+        app.add_plugins(script::ScriptPlugin);
     }
 }
 

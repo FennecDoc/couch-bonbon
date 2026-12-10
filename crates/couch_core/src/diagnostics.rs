@@ -5,7 +5,8 @@
 //!   Start with `--diagnostics` (or `COUCH_DIAGNOSTICS=1`) to show it from the first frame.
 //! - Log file: `<save_dir>/logs/couch.log` (overwritten each run).
 //! - `COUCH_AUTOSHOT=<file.png>` saves a screenshot after `COUCH_AUTOSHOT_FRAME` frames
-//!   (default 120) and then exits — used for headless verification.
+//!   (default 120; or after `COUCH_AUTOSHOT_SECS` seconds) and then exits — used for headless
+//!   verification.
 
 use std::fs::{self, File};
 use std::io::Write;
@@ -259,14 +260,25 @@ fn log_monitors(monitors: Query<&bevy::window::Monitor, Added<bevy::window::Moni
     }
 }
 
-fn autoshot(mut commands: Commands, mut frame: Local<u32>, mut exit: MessageWriter<AppExit>) {
+fn autoshot(
+    mut commands: Commands,
+    mut frame: Local<u32>,
+    mut shot_at: Local<Option<u32>>,
+    time: Res<Time<Real>>,
+    mut exit: MessageWriter<AppExit>,
+) {
     let Ok(path) = std::env::var("COUCH_AUTOSHOT") else { return };
-    let at: u32 = std::env::var("COUCH_AUTOSHOT_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
     *frame += 1;
-    if *frame == at {
+    // `COUCH_AUTOSHOT_SECS` (real time, for scripted input) wins over `COUCH_AUTOSHOT_FRAME`.
+    let due = match std::env::var("COUCH_AUTOSHOT_SECS").ok().and_then(|v| v.parse::<f32>().ok()) {
+        Some(secs) => time.elapsed_secs() >= secs,
+        None => *frame >= std::env::var("COUCH_AUTOSHOT_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or(120),
+    };
+    if due && shot_at.is_none() {
+        *shot_at = Some(*frame);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
     }
-    if *frame == at + 30 {
+    if shot_at.is_some_and(|f| *frame == f + 30) {
         exit.write(AppExit::Success);
     }
 }

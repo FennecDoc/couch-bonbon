@@ -29,7 +29,7 @@ fn two_players_join_pick_sides_and_start() {
     let mut app = join_app();
     let ds = dualsense(&mut app);
     let sp = switch_pro(&mut app);
-    app.insert_resource(JoinRequest { min: 1, max: 2 });
+    app.insert_resource(JoinRequest::new(1, 2));
     app.update();
     assert!(app.world().resource::<GameplayGate>().is_blocked());
 
@@ -54,7 +54,7 @@ fn single_player_first_confirm_wins_and_does_not_leak() {
     let mut app = join_app();
     let ds = dualsense(&mut app);
     let sp = switch_pro(&mut app);
-    app.insert_resource(JoinRequest { min: 1, max: 1 });
+    app.insert_resource(JoinRequest::new(1, 1));
     app.update();
     button(&mut app, sp, GamepadButton::South, 1.0);
     assert_eq!(outcomes(&mut app), vec![JoinOutcome::Ready]);
@@ -70,7 +70,7 @@ fn single_player_first_confirm_wins_and_does_not_leak() {
 fn back_with_nobody_joined_cancels() {
     let mut app = join_app();
     let ds = dualsense(&mut app);
-    app.insert_resource(JoinRequest { min: 1, max: 2 });
+    app.insert_resource(JoinRequest::new(1, 2));
     app.update();
     tap(&mut app, ds, GamepadButton::East);
     assert_eq!(outcomes(&mut app), vec![JoinOutcome::Cancelled]);
@@ -100,4 +100,16 @@ fn disconnected_player_is_replaced_by_a_free_controller() {
     assert!(!app.world().contains_resource::<ReconnectNeeded>());
     assert_eq!(app.world().resource::<PlayerSlots>().slots[1], Some(PadId::Gamepad(new_pad)));
     assert!(!app.world().resource::<GameplayGate>().is_blocked());
+}
+
+#[test]
+fn title_confirm_counts_as_joining() {
+    let mut app = join_app();
+    let ds = dualsense(&mut app);
+    app.insert_resource(JoinRequest { first: Some(PadId::Gamepad(ds)), ..JoinRequest::new(1, 2) });
+    app.update();
+    tap(&mut app, ds, GamepadButton::South); // take a side
+    tap(&mut app, ds, GamepadButton::South); // ready → one-player game
+    assert_eq!(outcomes(&mut app), vec![JoinOutcome::Ready]);
+    assert_eq!(app.world().resource::<PlayerSlots>().count(), 1);
 }

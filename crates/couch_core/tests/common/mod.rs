@@ -62,7 +62,6 @@ pub fn input(app: &App) -> &CouchInput {
     app.world().resource::<CouchInput>()
 }
 
-
 pub fn dualsense(app: &mut App) -> Entity {
     connect(app, "DualSense Wireless Controller", 0x054C, 0x0CE6)
 }

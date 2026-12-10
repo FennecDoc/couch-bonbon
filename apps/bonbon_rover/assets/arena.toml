@@ -43,10 +43,11 @@ radius = 1.3
 height = 2.0
 color = [0.62, 0.70, 0.95]
 
+# Facing: 0 = up the screen (away from the camera), clockwise in degrees.
 [[spawns]]
 pos = [-6.0, 18.0]
-heading_deg = 180.0
+heading_deg = 0.0
 
 [[spawns]]
 pos = [6.0, 18.0]
-heading_deg = 180.0
+heading_deg = 0.0

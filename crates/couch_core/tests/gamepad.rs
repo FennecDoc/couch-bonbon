@@ -9,10 +9,7 @@ use bevy::{
     prelude::*,
 };
 use common::*;
-use couch_core::{
-    Comfort, ControllerFamily, CouchAction, GameplayGate, PadId,
-    couch_contract::GlyphStyle,
-};
+use couch_core::{Comfort, ControllerFamily, CouchAction, GameplayGate, PadId, couch_contract::GlyphStyle};
 
 #[test]
 fn detects_families_and_switches_prompts_to_last_used_pad() {
@@ -132,4 +129,23 @@ fn gate_blocks_gameplay_and_swallows_the_held_button() {
     button(&mut app, ds, GamepadButton::South, 0.0);
     button(&mut app, ds, GamepadButton::South, 1.0);
     assert!(input(&app).player(PadId::Gamepad(ds)).unwrap().just_pressed(CouchAction::Confirm));
+}
+
+#[test]
+fn a_tap_inside_one_frame_still_counts() {
+    use bevy::input::gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent};
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    for v in [1.0, 0.0] {
+        app.world_mut().write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(ds, GamepadButton::South, v)));
+    }
+    app.update();
+    let dev = input(&app).device(PadId::Gamepad(ds)).unwrap();
+    assert!(dev.just_pressed(CouchAction::Confirm), "Confirm tapped within one frame was lost");
+    for v in [1.0, 0.0] {
+        app.world_mut().write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(ds, GamepadButton::DPadLeft, v)));
+    }
+    app.update();
+    let dev = input(&app).device(PadId::Gamepad(ds)).unwrap();
+    assert_eq!(dev.nav(), Some(CompassOctant::West), "D-pad tapped within one frame was lost");
 }
