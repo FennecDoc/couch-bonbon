@@ -1,0 +1,164 @@
+//! Frame-pacing measurement: is the game presenting one frame per TV refresh?
+//!
+//! Frame intervals over the last 10 seconds give median / 99th-percentile / worst frame
+//! times and a count of "late" frames (longer than 1.5 refresh periods: a visible
+//! stutter with V-Sync). Shown in the diagnostics overlay; a summary goes to the session
+//! log every 30 s and at exit. `COUCH_PERF_LOG=1` also logs every second.
+//!
+//! The first 2 s and the second after a focus change are ignored (loading, alt-tab).
+
+use std::collections::VecDeque;
+
+use bevy::{prelude::*, window::WindowFocused};
+
+use crate::diagnostics::SessionLog;
+use crate::display::DisplayInfo;
+
+const WINDOW_SECS: f32 = 10.0;
+const SETTLE_SECS: f32 = 2.0;
+const LATE_FACTOR: f32 = 1.5;
+
+/// Current frame-pacing statistics.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct FramePacing {
+    pub refresh_hz: Option<f32>,
+    pub p50_ms: f32,
+    pub p99_ms: f32,
+    pub max_ms: f32,
+    /// Late frames within the window.
+    pub late: usize,
+    pub frames: usize,
+    /// Late frames since start (after settling).
+    pub late_total: u64,
+    pub frames_total: u64,
+}
+
+impl FramePacing {
+    pub fn summary(&self) -> String {
+        format!(
+            "frame pacing: {} | median {:.1} ms, 99% {:.1} ms, worst {:.1} ms | late {}/{} (last {WINDOW_SECS:.0} s), {}/{} overall",
+            self.refresh_hz.map_or("refresh ?".into(), |h| format!("{h:.2} Hz")),
+            self.p50_ms,
+            self.p99_ms,
+            self.max_ms,
+            self.late,
+            self.frames,
+            self.late_total,
+            self.frames_total
+        )
+    }
+}
+
+/// Summary statistics of frame intervals (ms): (p50, p99, max, late count).
+pub fn stats(intervals_ms: &[f32], refresh_hz: Option<f32>) -> (f32, f32, f32, usize) {
+    if intervals_ms.is_empty() {
+        return (0.0, 0.0, 0.0, 0);
+    }
+    let mut v = intervals_ms.to_vec();
+    v.sort_by(f32::total_cmp);
+    let pick = |q: f32| v[((v.len() - 1) as f32 * q).round() as usize];
+    let late = refresh_hz.map_or(0, |hz| {
+        let limit = 1000.0 / hz * LATE_FACTOR;
+        intervals_ms.iter().filter(|d| **d > limit).count()
+    });
+    (pick(0.5), pick(0.99), *v.last().unwrap(), late)
+}
+
+#[derive(Resource, Default)]
+struct Samples {
+    /// (time, interval ms)
+    buf: VecDeque<(f32, f32)>,
+    settle_until: f32,
+    last_publish: f32,
+    last_log: f32,
+    last_verbose: f32,
+}
+
+pub(crate) struct PerfPlugin;
+
+impl Plugin for PerfPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<FramePacing>()
+            .insert_resource(Samples { settle_until: SETTLE_SECS, ..default() })
+            .add_systems(Last, (sample, log_on_exit));
+    }
+}
+
+fn sample(
+    time: Res<Time<Real>>,
+    display: Res<DisplayInfo>,
+    mut focus: MessageReader<WindowFocused>,
+    mut samples: ResMut<Samples>,
+    mut pacing: ResMut<FramePacing>,
+    mut log: ResMut<SessionLog>,
+) {
+    let now = time.elapsed_secs();
+    if focus.read().count() > 0 {
+        samples.settle_until = samples.settle_until.max(now + 1.0);
+    }
+    let dt_ms = time.delta_secs() * 1000.0;
+    let refresh = display.refresh_hz;
+    if now >= samples.settle_until && dt_ms > 0.0 {
+        samples.buf.push_back((now, dt_ms));
+        pacing.frames_total += 1;
+        if refresh.is_some_and(|hz| dt_ms > 1000.0 / hz * LATE_FACTOR) {
+            pacing.late_total += 1;
+        }
+    }
+    while samples.buf.front().is_some_and(|(t, _)| now - t > WINDOW_SECS) {
+        samples.buf.pop_front();
+    }
+    if now - samples.last_publish >= 0.5 {
+        samples.last_publish = now;
+        let ms: Vec<f32> = samples.buf.iter().map(|(_, d)| *d).collect();
+        let (p50, p99, max, late) = stats(&ms, refresh);
+        pacing.refresh_hz = refresh;
+        pacing.p50_ms = p50;
+        pacing.p99_ms = p99;
+        pacing.max_ms = max;
+        pacing.late = late;
+        pacing.frames = ms.len();
+    }
+    let verbose = std::env::var("COUCH_PERF_LOG").is_ok_and(|v| v == "1");
+    if (verbose && now - samples.last_verbose >= 1.0) || now - samples.last_log >= 30.0 {
+        samples.last_verbose = now;
+        if now - samples.last_log >= 30.0 {
+            samples.last_log = now;
+        }
+        let line = pacing.summary();
+        info!("{line}");
+        log.line(&line);
+    }
+}
+
+fn log_on_exit(mut exit: MessageReader<AppExit>, pacing: Res<FramePacing>, mut log: ResMut<SessionLog>) {
+    if exit.read().count() > 0 {
+        log.line(&format!("at exit: {}", pacing.summary()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steady_60hz_has_no_late_frames() {
+        let ms = vec![16.7; 600];
+        let (p50, p99, max, late) = stats(&ms, Some(60.0));
+        assert!((p50 - 16.7).abs() < 1e-3 && (p99 - 16.7).abs() < 1e-3 && (max - 16.7).abs() < 1e-3);
+        assert_eq!(late, 0);
+    }
+
+    #[test]
+    fn missed_vblanks_are_counted() {
+        let mut ms = vec![16.7; 600];
+        ms[100] = 33.4;
+        ms[200] = 50.0;
+        let (p50, _, max, late) = stats(&ms, Some(60.0));
+        assert!((p50 - 16.7).abs() < 1e-3);
+        assert_eq!(max, 50.0);
+        assert_eq!(late, 2);
+        assert_eq!(stats(&ms, None).3, 0, "unknown refresh: nothing is called late");
+        assert_eq!(stats(&[], Some(60.0)), (0.0, 0.0, 0.0, 0));
+    }
+}

@@ -27,6 +27,7 @@ pub mod input;
 pub mod join;
 pub mod menu;
 pub mod package;
+pub mod perf;
 pub mod saves;
 #[cfg(debug_assertions)]
 mod script;
@@ -144,6 +145,7 @@ impl Plugin for CouchCorePlugin {
                 diagnostics::DiagnosticsPlugin { title: self.title.clone() },
                 assets::AssetPreloadPlugin,
                 join::JoinPlugin,
+                perf::PerfPlugin,
             ))
             .add_systems(Startup, glyphs::create_glyph_images)
             .add_systems(
@@ -154,11 +156,21 @@ impl Plugin for CouchCorePlugin {
                     display::update_display_info,
                     glyphs::update_glyphs,
                     enforce_bloom_ceiling,
+                    apply_volume,
                 ),
             )
             .add_systems(Last, settings::persist_comfort);
         #[cfg(debug_assertions)]
         app.add_plugins(script::ScriptPlugin);
+    }
+}
+
+/// Master volume from the comfort settings (D-017). Applies to sounds started afterwards.
+fn apply_volume(comfort: Res<Comfort>, volume: Option<ResMut<GlobalVolume>>) {
+    if let Some(mut v) = volume
+        && (comfort.is_changed() || v.is_added())
+    {
+        v.volume = bevy::audio::Volume::Linear(comfort.settings.volume);
     }
 }
 

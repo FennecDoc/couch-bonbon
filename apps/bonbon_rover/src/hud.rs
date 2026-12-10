@@ -59,6 +59,23 @@ pub struct TimerText;
 #[derive(Component)]
 pub struct CountdownText;
 
+/// The in-game "Boost / Pause" prompts. The HUD is hidden on the results screen, which
+/// repeats the scores.
+#[derive(Component)]
+pub struct GameplayHints;
+
+pub fn show_gameplay_hints(
+    state: Res<State<AppState>>,
+    mut q: Query<&mut Visibility, Or<(With<GameplayHints>, With<HudRoot>)>>,
+) {
+    // Development only: `BONBON_PHOTO=1` hides the HUD for package artwork.
+    let photo = cfg!(debug_assertions) && std::env::var("BONBON_PHOTO").is_ok_and(|v| v == "1");
+    for mut vis in &mut q {
+        let hide = photo || *state.get() == AppState::Results;
+        vis.set_if_neq(if hide { Visibility::Hidden } else { Visibility::Inherited });
+    }
+}
+
 pub fn spawn_hud(
     mut commands: Commands,
     fonts: Res<CouchFonts>,
@@ -145,6 +162,7 @@ pub fn spawn_hud(
                 Children::spawn(Spawn((CountdownText, bold_text("", 200.0, theme::ACCENT, &fonts)))),
             )),
             Spawn((
+                GameplayHints,
                 Node { justify_content: JustifyContent::Center, ..default() },
                 Children::spawn(Spawn(hint_bar(&[(CouchAction::Confirm, "Boost"), (CouchAction::Pause, "Pause")]))),
             )),
@@ -268,7 +286,7 @@ pub fn spawn_results(
                 ..default()
             },
             FitToScreen::default(),
-            BackgroundColor(theme::BG_PANEL),
+            BackgroundColor(Color::srgb(0.06, 0.07, 0.10)),
             BorderColor::all(color),
             Children::spawn((
                 Spawn(bold_text(headline, 84.0, color, &fonts)),

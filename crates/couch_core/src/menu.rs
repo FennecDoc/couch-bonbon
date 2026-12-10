@@ -36,6 +36,7 @@ pub enum SettingKey {
     GlyphStyle,
     Deadzone,
     ResponseCurve,
+    Volume,
 }
 
 impl SettingKey {
@@ -47,7 +48,8 @@ impl SettingKey {
         SettingKey::BlueLight,
         SettingKey::PresentMode,
     ];
-    const OTHER: [SettingKey; 6] = [
+    const OTHER: [SettingKey; 7] = [
+        SettingKey::Volume,
         SettingKey::GlyphStyle,
         SettingKey::Deadzone,
         SettingKey::ResponseCurve,
@@ -70,6 +72,7 @@ impl SettingKey {
             SettingKey::GlyphStyle => "Button prompts",
             SettingKey::Deadzone => "Stick deadzone",
             SettingKey::ResponseCurve => "Stick response",
+            SettingKey::Volume => "Volume",
         }
     }
 
@@ -99,6 +102,7 @@ impl SettingKey {
                 PresentModePref::Mailbox => "Low latency".into(),
             },
             SettingKey::BloomCeiling => pct(s.flags.bloom_ceiling),
+            SettingKey::Volume => pct(s.volume),
             SettingKey::ReduceShake => on_off(s.flags.reduce_camera_shake),
             SettingKey::SuppressFlashes => on_off(s.flags.suppress_flashes),
             SettingKey::GlyphStyle => match s.input.glyph_style {
@@ -129,6 +133,7 @@ impl SettingKey {
             SettingKey::NightDim => step(&mut s.night_dim, 0.05, limits::NIGHT_DIM),
             SettingKey::BlueLight => step(&mut s.blue_light, 0.1, limits::BLUE_LIGHT),
             SettingKey::BloomCeiling => step(&mut s.flags.bloom_ceiling, 0.1, limits::BLOOM_CEILING),
+            SettingKey::Volume => step(&mut s.volume, 0.1, limits::VOLUME),
             SettingKey::Deadzone => step(&mut s.input.inner_deadzone, 0.02, (0.0, 0.4)),
             SettingKey::PresentMode => {
                 s.display.present_mode = match s.display.present_mode {

@@ -211,12 +211,17 @@ fn update_overlay(
     display: Res<DisplayInfo>,
     comfort: Res<Comfort>,
     session: Res<CouchSession>,
+    pacing: Res<crate::perf::FramePacing>,
     mut text: Query<&mut Text, With<DiagnosticsText>>,
 ) {
     if !visible.0 {
         return;
     }
-    let t = describe(&input, &display, &comfort, &session);
+    let mut t = describe(&input, &display, &comfort, &session);
+    t += &format!(
+        "\nFrames: median {:.1} ms  99% {:.1} ms  worst {:.1} ms  late {}/{}",
+        pacing.p50_ms, pacing.p99_ms, pacing.max_ms, pacing.late, pacing.frames
+    );
     for mut text in &mut text {
         if text.0 != t {
             text.0 = t.clone();

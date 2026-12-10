@@ -4,7 +4,7 @@ wall_height = 1.4
 round_seconds = 90
 bonbons_on_field = 7
 
-floor_color = [0.16, 0.18, 0.26]
+floor_color = [0.13, 0.15, 0.24]
 wall_color = [0.36, 0.30, 0.52]
 
 [[pillars]]
@@ -45,9 +45,9 @@ color = [0.62, 0.70, 0.95]
 
 # Facing: 0 = up the screen (away from the camera), clockwise in degrees.
 [[spawns]]
-pos = [-6.0, 18.0]
+pos = [-6.0, 15.0]
 heading_deg = 0.0
 
 [[spawns]]
-pos = [6.0, 18.0]
+pos = [6.0, 15.0]
 heading_deg = 0.0

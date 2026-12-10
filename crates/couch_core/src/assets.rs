@@ -40,7 +40,8 @@ impl Plugin for AssetPreloadPlugin {
         app.init_resource::<RequiredAssets>()
             .init_resource::<AssetStatus>()
             .add_systems(PreStartup, start_preload)
-            .add_systems(PreUpdate, track_preload);
+            .add_systems(PreUpdate, track_preload)
+            .add_systems(Update, show_failure.run_if(resource_exists::<crate::ui::CouchFonts>));
     }
 }
 
@@ -85,4 +86,52 @@ fn track_preload(server: Res<AssetServer>, mut status: ResMut<AssetStatus>, mut 
         }
     }
     status.failed = failed;
+}
+
+#[derive(Component)]
+struct AssetFailureScreen;
+
+/// A missing file must be readable from the couch, not just in a log.
+fn show_failure(
+    mut commands: Commands,
+    status: Res<AssetStatus>,
+    shown: Query<(), With<AssetFailureScreen>>,
+    session: Res<crate::CouchSession>,
+) {
+    use crate::ui::{text, theme};
+    if !status.settled || status.failed.is_empty() || !shown.is_empty() {
+        return;
+    }
+    let mut lines: Vec<String> =
+        status.failed.iter().take(4).map(|f| f.split(':').next().unwrap_or(f).to_string()).collect();
+    if status.failed.len() > 4 {
+        lines.push(format!("…and {} more", status.failed.len() - 4));
+    }
+    commands.spawn((
+        AssetFailureScreen,
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            row_gap: px(18),
+            padding: UiRect::all(px(60)),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.05, 0.05, 0.08)),
+        GlobalZIndex(90),
+        Children::spawn((
+            Spawn(text(
+                "This game can't start: some files are missing or damaged",
+                theme::FONT_TITLE - 8.0,
+                theme::ACCENT,
+            )),
+            SpawnIter(lines.into_iter().map(|l| text(l, theme::FONT_BODY, theme::TEXT))),
+            Spawn(text("Reinstall the game package. Details are in the log:", theme::FONT_BODY, theme::TEXT_DIM)),
+            Spawn(text(session.logs_dir.join("couch.log").display().to_string(), theme::FONT_MIN, theme::TEXT_DIM)),
+            Spawn(text("Press Pause, then Quit.", theme::FONT_BODY, theme::TEXT_DIM)),
+        )),
+    ));
 }

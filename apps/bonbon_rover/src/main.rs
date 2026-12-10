@@ -61,6 +61,7 @@ fn main() {
                 game::frame_camera,
                 game::apply_flash,
                 hud::update_hud,
+                hud::show_gameplay_hints,
             ),
         );
     app.run();

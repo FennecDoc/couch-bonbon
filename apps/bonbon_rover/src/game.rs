@@ -119,10 +119,10 @@ pub fn spawn_camera_and_light(mut commands: Commands) {
         Bloom::NATURAL,
     ));
     commands.spawn((
-        DirectionalLight { illuminance: 9_000.0, shadow_maps_enabled: true, ..default() },
+        DirectionalLight { illuminance: 11_000.0, shadow_maps_enabled: true, ..default() },
         Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.7, -0.95, 0.0)),
     ));
-    commands.insert_resource(GlobalAmbientLight { brightness: 380.0, ..default() });
+    commands.insert_resource(GlobalAmbientLight { brightness: 220.0, ..default() });
     // Full-screen flash layer, below the HUD and menus.
     commands.spawn((
         FlashLayer,
@@ -231,9 +231,15 @@ pub fn start_round(
             .spawn((Player { slot, pad }, RoverSim(rover), Transform::default(), Visibility::default()))
             .with_children(|p| visuals::spawn_rover_model(p, &models, &mut mats, color));
     }
+    let mut secs = arena.round_seconds as f32;
+    // Development only: shorter rounds for headless screenshots.
+    #[cfg(debug_assertions)]
+    if let Some(s) = std::env::var("BONBON_ROUND_SECS").ok().and_then(|v| v.parse::<f32>().ok()) {
+        secs = s;
+    }
     let mut round = Round {
-        round_secs: arena.round_seconds as f32,
-        time_left: arena.round_seconds as f32,
+        round_secs: secs,
+        time_left: secs,
         countdown: COUNTDOWN_SECS,
         scores: vec![0; slots.slots.len()],
         spawned: 0,
