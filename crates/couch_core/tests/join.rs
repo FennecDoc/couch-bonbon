@@ -113,3 +113,29 @@ fn title_confirm_counts_as_joining() {
     assert_eq!(outcomes(&mut app), vec![JoinOutcome::Ready]);
     assert_eq!(app.world().resource::<PlayerSlots>().count(), 1);
 }
+
+#[test]
+fn confirm_that_closes_the_menu_does_not_join() {
+    use couch_core::{CouchPaused, join::JoinSystems};
+    let mut app = join_app();
+    // Closes the menu earlier in the same frame, as the pause menu does on "Resume".
+    app.add_systems(
+        Update,
+        (|mut p: ResMut<CouchPaused>, input: Res<couch_core::CouchInput>| {
+            if p.0 && input.just_pressed(CouchAction::Confirm) {
+                p.0 = false;
+            }
+        })
+        .before(JoinSystems),
+    );
+    let ds = dualsense(&mut app);
+    app.insert_resource(JoinRequest::new(1, 2));
+    app.update();
+    app.world_mut().resource_mut::<CouchPaused>().0 = true;
+    app.update();
+    tap(&mut app, ds, GamepadButton::South);
+    assert!(!app.world().resource::<CouchPaused>().0, "menu closed");
+    app.update();
+    let state = app.world().get_resource::<couch_core::join::JoinState>().unwrap();
+    assert!(state.entries.is_empty(), "the Resume press must not join the pad");
+}

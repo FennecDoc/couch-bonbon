@@ -270,6 +270,7 @@ pub struct CouchInput {
     pub last_raw: Option<String>,
     devices: HashMap<PadId, PadState>,
     gated: bool,
+    menu_open_at_start: bool,
 }
 
 impl CouchInput {
@@ -317,6 +318,13 @@ impl CouchInput {
     /// Whether gameplay input is currently gated.
     pub fn gameplay_gated(&self) -> bool {
         self.gated
+    }
+
+    /// The pause menu was open when this frame's input was read. Screens outside the menu
+    /// must ignore input on such frames: the button that closed the menu is still
+    /// "just pressed" for the rest of the frame.
+    pub fn menu_open_this_frame(&self) -> bool {
+        self.menu_open_at_start
     }
 }
 
@@ -396,8 +404,10 @@ pub(crate) fn update_couch_input(
     input.pressed.clear();
     input.nav = None;
     let dt = time.delta_secs();
-    let gated = gate.is_some_and(|g| g.is_blocked()) || paused.is_some_and(|p| p.0);
+    let menu_open = paused.is_some_and(|p| p.0);
+    let gated = gate.is_some_and(|g| g.is_blocked()) || menu_open;
     input.gated = gated;
+    input.menu_open_at_start = menu_open;
 
     let dz = &comfort.settings.input;
     let deadzone = |v: Vec2| apply_radial_deadzone(v, dz.inner_deadzone, dz.outer_deadzone, dz.response_curve);

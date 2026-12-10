@@ -91,18 +91,20 @@ Launcher UI and process spawning (Phase 3), `.couch` archives and the crash-reco
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 79 tests pass: contract 21, core 30 unit + 8 gamepad + 5 join + doctest, game 14 |
+| `cargo test --workspace` | 80 tests pass: contract 21, core 30 unit + 8 gamepad + 6 join + doctest, game 14 |
 | clippy `-D warnings`, `fmt --check` | clean |
 | `cargo xtask package bonbon_rover` | assembles `dist/packages/bonbon_rover` (manifest, bin, assets, metadata), validated with `couch_contract` |
 | `--self-check` of the packaged game | passes (package, 10 required assets, comfort file, save round trip) — also run on Windows in CI |
-| Smoke test (read-only copy, unrelated working dir, `CARGO_*`/`BEVY_ASSET_ROOT` removed) | all assets load from the package, nothing written outside the temporary data home |
+| Smoke test (read-only copy, unrelated working dir, `CARGO_*`/`BEVY_ASSET_ROOT` removed) | all assets load from the package; a before/after snapshot shows nothing written outside the temporary data home (the build environment runs as root, so the read-only bits themselves don't bind — the snapshot is the real check) |
 | Smoke negative control (one asset deleted) | detected; the game shows a 10-foot "files are missing" screen |
 | Join screen (simulated DualSense + Switch Pro) | join, pick sides, ready, start; each card shows its own controller's prompt; single-player and cancel paths; screenshot |
 | Reconnect | a disconnected player's slot is claimed by any free controller's Confirm; gameplay gated meanwhile (test) |
 | Gameplay gate | a Confirm used on a menu / join screen never leaks into a boost (test) |
+| Menu-closing press | the Confirm/Back that closes the pause menu no longer also acts on the title, join, reconnect or results screen (found in advisor review; test) |
+| 175% UI size | join screen, HUD and results fit and stay readable (screenshots) |
 | One-frame taps | D-pad press+release within one slow frame still navigates (found via lavapipe at ~3 fps; test) |
 | Comfort consumption | night dim + blue light from `comfort.toml` apply over game and HUD (screenshot); shake scaled by the flag; golden-bonbon flash becomes a faint tint; bloom via `AuthoredBloom`; stick via comfort deadzone/curve; Volume (D-017) |
-| Saves | `records.json` written to `saves/bonbon_rover/` after a round |
+| Saves | `records.json` written to `saves/bonbon_rover/` after a round (debug run). For the release package, saving is covered by the self-check round trip; the smoke run doesn't finish a round |
 | Frame pacing | median / 99% / worst frame time and late frames vs the monitor refresh, in the overlay and the log — **meaningful only on the laptop** |
 | Real controllers, TV, audio device, GPU frame pacing | **untested** — owner test (Phase 1 + 2 digest) |
 
@@ -113,6 +115,10 @@ Deviations from the plan:
   Confirm three times in total (play, take a side, ready). Confirm in the middle column takes the
   first free side, for people who don't think to push left/right.
 - The HUD hides on the results screen (the results panel repeats the scores).
+- No ramps in the arena (planned as cosmetic); pillars and the wall give enough shape.
+- The game asks the join screen for 1–2 players in code (`JoinRequest::new(1, 2)`) rather than
+  reading `capabilities.players` from the manifest; the two agree today. Reading it from
+  `PackageContext` is a small Phase 3 tidy-up.
 - Debug-only helpers for verification: `COUCH_FAKE_PADS`, `COUCH_SCRIPT`, `COUCH_AUTOSHOT_SECS`,
   `BONBON_ROUND_SECS`, `BONBON_PHOTO` (hero/icon art is a screenshot of the game itself).
 - Release binary is ~120 MB on Linux (Bevy default features); trimming features is a Phase 4 item.

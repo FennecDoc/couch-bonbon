@@ -87,8 +87,10 @@ pub fn game_running(paused: Res<CouchPaused>, missing: Option<Res<ReconnectNeede
     !paused.0 && missing.is_none_or(|m| m.slots.is_empty())
 }
 
-pub fn not_paused(paused: Res<CouchPaused>) -> bool {
-    !paused.0
+/// Menu screens (title, results) take input only on frames that did not start with the
+/// pause menu open, so the button that closes the menu doesn't also act here.
+pub fn not_paused(paused: Res<CouchPaused>, input: Res<CouchInput>) -> bool {
+    !paused.0 && !input.menu_open_this_frame()
 }
 
 fn pillars(arena: &ArenaLayout) -> Vec<(Vec2, f32)> {

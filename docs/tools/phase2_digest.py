@@ -98,12 +98,12 @@ s.append(table([
 
 s.append(P("What was verified here (no TV, controllers or audio device)", h))
 left = bullets([
-    "79 automated tests pass (simulated DualSense + Switch Pro join, pick sides, ready up, reconnect); lint and style clean.",
+    "80 automated tests pass (simulated DualSense + Switch Pro join, pick sides, ready up, reconnect); lint and style clean.",
     "Packaged game run from a <b>read-only copy</b> in an unrelated folder with all build-tree hints removed: every asset loads "
     "from the package and nothing is written outside the data folder. Deleting one asset is detected (negative control).",
     "Self-check passes on Linux here and on Windows in CI (see CI result in the hand-over message).",
     "Headless renders: title, join screen, two-player round, results, night-dim + blue-light applied over game and HUD.",
-    "Found and fixed while testing: a D-pad tap shorter than one frame was lost.",
+    "Found and fixed: a D-pad tap shorter than one frame was lost; the button that closes the pause menu also acted on the screen behind it. Join screen, HUD and results fit at 175% text size.",
 ], sbullet)
 img = Image(SHOTS[0], width=74 * mm, height=74 * mm * 720 / 1280)
 cap = P("“Who's playing?” — DualSense ready as Player 1, Switch Pro picking a side (headless render).",

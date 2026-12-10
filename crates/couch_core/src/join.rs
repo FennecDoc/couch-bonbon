@@ -299,7 +299,7 @@ fn run_join(
     if state.entries.iter().any(|e| !live.contains(&e.pad)) {
         state.entries.retain(|e| live.contains(&e.pad));
     }
-    if paused.0 {
+    if paused.0 || input.menu_open_this_frame() {
         return;
     }
     let mut finish = None;
@@ -383,7 +383,7 @@ fn run_reconnect(
     missing: Option<ResMut<ReconnectNeeded>>,
 ) {
     let (Some(mut slots), Some(mut missing)) = (slots, missing) else { return };
-    if paused.0 {
+    if paused.0 || input.menu_open_this_frame() {
         return;
     }
     for id in input.pad_ids() {
