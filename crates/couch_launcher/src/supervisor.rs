@@ -38,8 +38,8 @@ pub const STRIPPED_ENV: &[&str] = &[
     "CARGO_TARGET_DIR",
 ];
 
-/// Debug builds only: `COUCH_CHILD_ENV="NAME=value;NAME2=value"` is passed to the game
-/// (used to script the game in end-to-end runs).
+/// Debug builds only: `COUCH_CHILD_ENV="NAME=value|NAME2=value"` is passed to the game
+/// (used to script the game in end-to-end runs). `|` separates, because scripts use `;`.
 pub const CHILD_ENV: &str = "COUCH_CHILD_ENV";
 
 /// What to start.
@@ -120,7 +120,7 @@ pub fn spec_for(
 
 /// Parse `COUCH_CHILD_ENV`.
 pub fn parse_child_env(s: &str) -> Vec<(String, String)> {
-    s.split(';')
+    s.split('|')
         .filter_map(|kv| kv.split_once('='))
         .map(|(k, v)| (k.trim().to_string(), v.to_string()))
         .filter(|(k, _)| !k.is_empty())
@@ -296,6 +296,9 @@ mod tests {
 
     #[test]
     fn child_env_parsing() {
-        assert_eq!(parse_child_env("A=1; B=x=y;;=bad"), vec![("A".into(), "1".into()), ("B".into(), "x=y".into())]);
+        assert_eq!(
+            parse_child_env("A=1| B=x=y; z||=bad"),
+            vec![("A".into(), "1".into()), ("B".into(), "x=y; z".into())]
+        );
     }
 }

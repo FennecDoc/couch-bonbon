@@ -2,6 +2,18 @@
 
 Branch: `phase-3/launcher`. Hardware testing of Phases 1, 2 and 3 is done together after Phase 3 is built; fixes from it follow (D-020).
 
+## Status (build done, awaiting owner approval)
+| Exit criterion | Result | Evidence |
+|---|---|---|
+| Bundle for Linux and Windows | Done | `cargo xtask bundle`; Windows CI uploads `couch-bonbon-windows-x64` |
+| Finds packages, shows them, launches, waits, comes back with input | Done on Linux (Xvfb + openbox) | `--check-launch`; end-to-end run; `tests/handover.rs`; screenshots below |
+| Crash → 10-foot notice | Done | `crash-notice.png` (exit code 3 + log path) |
+| Comfort round trip | Done | game set night dim 15 % → launcher reloaded it (`comfort-change-carried-back.png`) |
+| Tests, clippy, fmt, Windows cross-check, Windows CI | Done | 99 tests; CI runs `check-bundle` on Windows |
+| Focus return on Windows | **Not verified** — top hardware-test item | needs a real Windows PC + TV |
+
+Screenshots: `docs/screenshots/phase-3/`.
+
 ## Exit criteria (adapted per D-001)
 Build side:
 - `cargo xtask bundle` produces `dist/couch_bonbon/` (launcher exe + `games/bonbon_rover/` + `games/comfort_lab/`) for Linux and Windows (CI artifact).
@@ -90,11 +102,20 @@ Commit before every two-process end-to-end run (lavapipe has killed the worker o
 5. Gaps written down: couch_core changes section, supervisor placement deviation, stick visualiser, explicit env list, no-assets packaging.
 6. Risk-first build order; commit before end-to-end runs.
 
-## Open question for the owner
+## Owner decision (was the open question) — D-021
+Confirmed: proposed default below.
+
 D-016 keeps the Windows console window visible until the first hardware pass. For the launcher that console can take focus when a game exits. **Proposed default:** the launcher keeps its console in debug builds only; the release launcher has no console (logs go to the log file, panics to `logs/panic.log`); games keep theirs when run directly but are started by the launcher without one.
 
 ## Deviations from the spec
 - The spec puts the process supervisor in `couch_core`; it lives in the launcher crate because only the launcher spawns processes and it needs no Bevy. Easy to move later if a second host needs it.
+- Missing card or hero art is a warning, not a broken package: the launcher draws a coloured placeholder with the game's initials.
+- "Recently played" sits in the top-right corner (up to 3) rather than as a second full row, so it never pushes the library off screen; it is hidden on narrow screens.
+- Responsive layout: at large Text & UI sizes the brand line and synopsis are hidden, then the whole library shrinks just enough to fit.
+- A package with no `assets/` folder and no required assets is valid (Comfort Lab has none).
+- `COUCH_CHILD_ENV` (debug builds only) separates variables with `|`, because `COUCH_SCRIPT` itself uses `;`.
+- Debug builds keep line tables only (`[profile.dev]`): full debug info made each debug binary about 2 GB.
+- Focus return has only been verified on Linux/openbox.
 
 ## Out of scope
 `.couch` archives, `cargo couch pack`, compatibility UX beyond greying out, full crash-recovery screen, clean-machine test (Phase 4); force-kill of hung games (D-004); hiding the console window (after the first hardware pass).

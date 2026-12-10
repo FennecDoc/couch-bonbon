@@ -110,7 +110,7 @@ Debug builds only: `COUCH_FAKE_PADS=playstation,nintendo` connects simulated con
 `COUCH_SCRIPT="3 0 tap South; 5 1 axis LeftStickX 0.8"` drives them (see `crates/couch_core/src/script.rs`);
 `COUCH_AUTOSHOT_SECS=12` takes the screenshot after 12 s; `BONBON_ROUND_SECS` shortens rounds.
 The launcher removes these variables before starting a game; in debug builds
-`COUCH_CHILD_ENV="COUCH_AUTOSHOT=g.png;COUCH_AUTOSHOT_SECS=40"` passes chosen ones through.
+`COUCH_CHILD_ENV="COUCH_AUTOSHOT=g.png|COUCH_AUTOSHOT_SECS=40"` passes chosen ones through.
 
 Linux needs `libudev-dev libasound2-dev libx11-dev libxkbcommon-x11-0 libwayland-dev pkg-config`.
 

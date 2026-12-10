@@ -17,7 +17,7 @@ use super::{
 use crate::registry::Status;
 
 const CARD: f32 = 280.0;
-const RECENT_CARD: f32 = 160.0;
+const RECENT_CARD: f32 = 180.0;
 const CARD_GAP: f32 = 36.0;
 /// Recently played cards shown (they share the top band with the banner text).
 const RECENT_SHOWN: usize = 3;
@@ -31,10 +31,12 @@ impl Plugin for LibraryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selected>()
             .init_resource::<DialogState>()
+            .init_resource::<LayoutMode>()
             .add_systems(Startup, init_selection)
             .add_systems(
                 Update,
                 (
+                    update_layout_mode,
                     rebuild_library,
                     remember_focus,
                     update_hero,
@@ -63,6 +65,34 @@ struct Selected(Option<String>);
 
 #[derive(Component)]
 struct LibraryRoot;
+
+#[derive(Component)]
+struct LibraryCanvas;
+
+/// How much fits at the current window size and UI scale (in 1080p layout units).
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+struct LayoutMode {
+    /// Short screen: no brand line or synopsis.
+    compact: bool,
+    /// Narrow screen: no "Recently played" corner (it would cover the banner).
+    narrow: bool,
+}
+
+fn update_layout_mode(
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    comfort: Res<Comfort>,
+    mut mode: ResMut<LayoutMode>,
+) {
+    let Ok(w) = windows.single() else { return };
+    // UI px are scaled by (window height / 1080) × UI size; layout units available:
+    let ui = comfort.settings.ui_scale.max(0.1);
+    let units_w = 1080.0 * w.width() / w.height().max(1.0) / ui;
+    let units_h = 1080.0 / ui;
+    let want = LayoutMode { compact: units_h < 950.0, narrow: units_w < 1700.0 };
+    if *mode != want {
+        *mode = want;
+    }
+}
 
 #[derive(Component, Clone, Copy)]
 struct Card {
@@ -233,7 +263,7 @@ fn card(library: &Library, entry: usize, row: Row, position: usize, size: f32, d
             (
                 text(e.title.clone(), title_size, if ready { theme::TEXT } else { theme::TEXT_DIM }),
                 TextLayout { linebreak: LineBreak::NoWrap, ..default() },
-                Node { margin: UiRect::left(px(6)), overflow: Overflow::clip(), ..default() },
+                Node { margin: UiRect::left(px(6)), max_width: percent(100), overflow: Overflow::clip(), ..default() },
             ),
         ],
     )
@@ -261,8 +291,9 @@ fn rebuild_library(
     fonts: Res<CouchFonts>,
     roots: Query<Entity, With<LibraryRoot>>,
     mut focus: ResMut<InputFocus>,
+    mode: Res<LayoutMode>,
 ) {
-    if !library.is_changed() && !data.is_changed() && !roots.is_empty() {
+    if !library.is_changed() && !data.is_changed() && !mode.is_changed() && !roots.is_empty() {
         return;
     }
     // Only the recently-played list matters from `data`; rebuilding on any change is cheap.
@@ -278,12 +309,20 @@ fn rebuild_library(
     let recent: Vec<usize> = data.state.recent.iter().filter_map(|r| library.find(&r.id)).take(RECENT_SHOWN).collect();
     let recent_cards: Vec<_> =
         recent.iter().enumerate().map(|(pos, &i)| card(&library, i, Row::Recent, pos, RECENT_CARD, false)).collect();
-    let has_recent = !recent_cards.is_empty();
+    let has_recent = !recent_cards.is_empty() && !mode.narrow;
     let empty = library.entries.is_empty();
 
     let mut root = commands.spawn((
         LibraryRoot,
-        Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, ..default() },
+        Node {
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            // Centred, so the canvas shrinks around the middle of the screen when it must.
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
         BackgroundColor(Color::srgb(0.04, 0.045, 0.06)),
     ));
     root.with_children(|r| {
@@ -323,72 +362,106 @@ fn rebuild_library(
             BackgroundColor(Color::srgba(0.02, 0.02, 0.04, 0.72)),
         ));
 
-        // Banner text.
-        r.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(18),
-            padding: UiRect { left: px(ROW_LEFT), top: px(56), bottom: px(12), ..default() },
-            max_width: px(if has_recent { 1100.0 } else { 1300.0 }),
-            // When space runs out (recent row + long synopsis + large UI size) the banner
-            // gives way, not the rows or the button hints.
-            flex_shrink: 1.0,
-            min_height: px(0),
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .with_children(|b| {
-            b.spawn(bold_text("COUCH BONBON", theme::FONT_MIN, theme::ACCENT, &fonts));
-            b.spawn((HeroTitle, bold_text("", 68.0, theme::TEXT, &fonts)));
-            b.spawn((HeroBadges, Node { column_gap: px(14), flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..default() }));
-            b.spawn((HeroSynopsis, text("", theme::FONT_BODY, theme::TEXT)));
-            b.spawn((HeroStatus, text("", theme::FONT_BODY, WARN), Node { display: Display::None, ..default() }));
-        });
+        // Everything else sits on a canvas that shrinks only if it doesn't fit (large UI sizes).
+        r.spawn((
+            LibraryCanvas,
+            // Centred by hand (top 50%, moved up by half its own height): flex centring
+            // pins an overflowing child to the top, and FitToScreen scales around the centre.
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: percent(50),
+                width: percent(100),
+                min_height: percent(100),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            UiTransform { translation: Val2::new(px(0), percent(-50)), ..default() },
+            FitToScreen { margin: 1.0 },
+        ))
+        .with_children(|r| {
+            // Banner text.
+            r.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(18),
+                padding: UiRect { left: px(ROW_LEFT), top: px(56), bottom: px(12), ..default() },
+                max_width: px(if has_recent { 1100.0 } else { 1300.0 }),
+                // When space runs out (recent row + long synopsis + large UI size) the banner
+                // gives way, not the rows or the button hints.
+                flex_shrink: 1.0,
+                min_height: px(0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|b| {
+                if !mode.compact {
+                    b.spawn(bold_text("COUCH BONBON", theme::FONT_MIN, theme::ACCENT, &fonts));
+                }
+                b.spawn((HeroTitle, bold_text("", 68.0, theme::TEXT, &fonts)));
+                b.spawn((
+                    HeroBadges,
+                    Node { column_gap: px(14), flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..default() },
+                ));
+                b.spawn((
+                    HeroSynopsis,
+                    text("", theme::FONT_BODY, theme::TEXT),
+                    Node { display: if mode.compact { Display::None } else { Display::Flex }, ..default() },
+                ));
+                b.spawn((HeroStatus, text("", theme::FONT_BODY, WARN), Node { display: Display::None, ..default() }));
+            });
 
-        r.spawn(Node { flex_grow: 1.0, ..default() });
+            r.spawn(Node { flex_grow: 1.0, ..default() });
 
-        if empty {
-            let mut msg = String::from("No games found yet.\nCouch Bonbon looks for game packages in:");
-            for root in library.roots.describe() {
-                msg.push_str(&format!("\n  \u{2022} {root}"));
+            if empty {
+                let mut msg = String::from("No games found yet.\nCouch Bonbon looks for game packages in:");
+                for root in library.roots.describe() {
+                    msg.push_str(&format!("\n  \u{2022} {root}"));
+                }
+                r.spawn((
+                    Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(120), ..default() }, ..default() },
+                    text(msg, theme::FONT_BODY, theme::TEXT),
+                ));
+            }
+            if has_recent {
+                // Top-right corner, so it never pushes the library off the bottom of the screen.
+                r.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(56),
+                        right: px(ROW_LEFT),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::FlexEnd,
+                        row_gap: px(10),
+                        ..default()
+                    },
+                    children![
+                        bold_text("Recently played", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+                        (
+                            Node { column_gap: px(24), ..default() },
+                            Children::spawn(SpawnIter(recent_cards.into_iter())),
+                        ),
+                    ],
+                ));
+            }
+            if !empty {
+                r.spawn((
+                    Node {
+                        margin: UiRect { left: px(ROW_LEFT), top: px(20), bottom: px(10), ..default() },
+                        ..default()
+                    },
+                    bold_text("Library", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+                ));
+                r.spawn(strip(Row::Library, lib_cards));
             }
             r.spawn((
-                Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(120), ..default() }, ..default() },
-                text(msg, theme::FONT_BODY, theme::TEXT),
+                Node { margin: UiRect { left: px(ROW_LEFT), top: px(22), bottom: px(34), ..default() }, ..default() },
+                children![hint_bar(&[
+                    (CouchAction::Confirm, "Play"),
+                    (CouchAction::Pause, "Settings"),
+                    (CouchAction::Back, "Quit")
+                ])],
             ));
-        }
-        if has_recent {
-            // Top-right corner, so it never pushes the library off the bottom of the screen.
-            r.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(56),
-                    right: px(ROW_LEFT),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::FlexEnd,
-                    row_gap: px(10),
-                    ..default()
-                },
-                children![
-                    bold_text("Recently played", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
-                    (Node { column_gap: px(24), ..default() }, Children::spawn(SpawnIter(recent_cards.into_iter())),),
-                ],
-            ));
-        }
-        if !empty {
-            r.spawn((
-                Node { margin: UiRect { left: px(ROW_LEFT), top: px(20), bottom: px(10), ..default() }, ..default() },
-                bold_text("Library", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
-            ));
-            r.spawn(strip(Row::Library, lib_cards));
-        }
-        r.spawn((
-            Node { margin: UiRect { left: px(ROW_LEFT), top: px(22), bottom: px(34), ..default() }, ..default() },
-            children![hint_bar(&[
-                (CouchAction::Confirm, "Play"),
-                (CouchAction::Pause, "Settings"),
-                (CouchAction::Back, "Quit")
-            ])],
-        ));
+        });
     });
 }
 
@@ -474,7 +547,7 @@ fn update_hero(
 /// Scroll a row only when the focused card would leave the screen (console-style carousel).
 fn scroll_rows(
     time: Res<Time<Real>>,
-    roots: Query<&ComputedNode, With<LibraryRoot>>,
+    roots: Query<&ComputedNode, With<LibraryCanvas>>,
     mut strips: Query<(&RowStrip, &mut Node)>,
 ) {
     let Some(width) = roots.iter().next().map(|c| c.size().x * c.inverse_scale_factor()) else { return };
