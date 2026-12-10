@@ -84,3 +84,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Date:** 2026-12-10.
 - **Decision:** The owner approved Phase 2 and it was merged into `main`, now the repository's default branch. The owner kept the defaults: D-017 (volume), D-018 (Bonbon Rover), and solo play through the join screen (three presses).
 - **Consequence:** Phase 1 and Phase 2 hardware testing is still pending (D-016). Its fixes go into Phase 3.
+
+## D-020 Phase 3 starts; hardware testing of Phases 1–3 combined
+- **Date:** 2026-12-10.
+- **Decision:** The owner asked to plan and build Phase 3 (launcher) before any hardware testing. Phases 1, 2 and 3 are tested together once Phase 3 is built; fixes from that test follow it. This supersedes D-016/D-019's "fixes go into Phase 3".
