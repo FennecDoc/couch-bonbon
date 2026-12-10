@@ -101,3 +101,8 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   - "Recently played" is a small corner list (top right, up to 3), not a second full row, so the library never moves off screen. It is hidden on narrow screens.
   - At large Text & UI sizes the launcher hides the brand line and the game description, then shrinks the whole screen just enough to fit.
 - **Details:** `docs/plans/phase-3.md`, "Deviations from the spec".
+
+## D-023 Phase 3 approved
+- **Date:** 2026-12-10.
+- **Decision:** The owner approved Phase 3 (launcher) and it was merged into `main`. D-022's library defaults stand unless the owner vetoes them.
+- **Consequence:** Combined hardware testing of Phases 1–3 is next (`docs/Phase-3-Digest.pdf`); fixes from it follow before Phase 4.
