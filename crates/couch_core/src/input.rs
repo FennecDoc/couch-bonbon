@@ -7,7 +7,7 @@
 use bevy::{
     input::gamepad::{GamepadConnection, GamepadConnectionEvent},
     math::CompassOctant,
-    platform::collections::HashSet,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use couch_contract::{GlyphStyle, ResponseCurve};
@@ -140,7 +140,7 @@ pub struct CouchInputPlugin;
 
 impl Plugin for CouchInputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CouchInput>().configure_sets(PreUpdate, crate::CouchSystems::Input).add_systems(
+        app.init_resource::<CouchInput>().init_resource::<GameplayGate>().configure_sets(PreUpdate, crate::CouchSystems::Input).add_systems(
             PreUpdate,
             (track_pads, update_couch_input)
                 .chain()
@@ -158,6 +158,79 @@ pub struct PadInfo {
     pub vendor_id: Option<u16>,
     pub product_id: Option<u16>,
     pub family: ControllerFamily,
+}
+
+/// One input device a player can hold: a gamepad, or (debug builds only) the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PadId {
+    Gamepad(Entity),
+    /// Development keyboard (D-002). Never present in release builds.
+    Keyboard,
+}
+
+/// Per-device input for this frame, for games with several players.
+#[derive(Clone, Debug, Default)]
+pub struct PadState {
+    just_pressed: HashSet<CouchAction>,
+    pressed: HashSet<CouchAction>,
+    /// Left stick (or D-pad / keys) after the comfort deadzone and curve.
+    pub move_stick: Vec2,
+    /// Right stick after the comfort deadzone and curve.
+    pub look_stick: Vec2,
+    pub family: ControllerFamily,
+    nav: Option<CompassOctant>,
+    nav_held: Option<CompassOctant>,
+    nav_timer: f32,
+    /// Actions held when gameplay input was gated; ignored until released.
+    suppressed: HashSet<CouchAction>,
+}
+
+impl PadState {
+    pub fn just_pressed(&self, action: CouchAction) -> bool {
+        self.just_pressed.contains(&action)
+    }
+    pub fn pressed(&self, action: CouchAction) -> bool {
+        self.pressed.contains(&action)
+    }
+    /// Navigation step from this device (initial press or hold-repeat).
+    pub fn nav(&self) -> Option<CompassOctant> {
+        self.nav
+    }
+    fn update_nav(&mut self, dir: Vec2, dt: f32) {
+        self.nav = None;
+        let held = to_octant(dir);
+        if held != self.nav_held {
+            self.nav_held = held;
+            self.nav = held;
+            self.nav_timer = NAV_INITIAL_DELAY;
+        } else if held.is_some() {
+            self.nav_timer -= dt;
+            if self.nav_timer <= 0.0 {
+                self.nav = held;
+                self.nav_timer = NAV_REPEAT;
+            }
+        }
+    }
+}
+
+/// Reasons gameplay input is blocked (menus, join and reconnect screens). While any is
+/// set, [`CouchInput::player`] returns `None`, and buttons held at the time must be
+/// released before they count again — so the Confirm that closes a menu never also
+/// fires a game action.
+#[derive(Resource, Default, Debug)]
+pub struct GameplayGate(HashSet<&'static str>);
+
+impl GameplayGate {
+    pub fn set(&mut self, reason: &'static str, on: bool) {
+        if on {
+            self.0.insert(reason);
+        } else {
+            self.0.remove(reason);
+        }
+    }
+    pub fn is_blocked(&self) -> bool {
+        !self.0.is_empty()
+    }
 }
 
 const NAV_THRESHOLD: f32 = 0.5;
@@ -185,6 +258,8 @@ pub struct CouchInput {
     pub pads: Vec<PadInfo>,
     /// Last raw button pressed, for diagnostics.
     pub last_raw: Option<String>,
+    devices: HashMap<PadId, PadState>,
+    gated: bool,
 }
 
 impl CouchInput {
@@ -210,6 +285,28 @@ impl CouchInput {
     }
     pub fn inject_nav(&mut self, dir: CompassOctant) {
         self.nav = Some(dir);
+    }
+
+    /// Every connected device, in a stable order (gamepads, then the debug keyboard).
+    pub fn pad_ids(&self) -> Vec<PadId> {
+        let mut ids: Vec<PadId> = self.devices.keys().copied().collect();
+        ids.sort();
+        ids
+    }
+
+    /// Raw per-device input, ignoring the gameplay gate (for join/reconnect screens).
+    pub fn device(&self, id: PadId) -> Option<&PadState> {
+        self.devices.get(&id)
+    }
+
+    /// Per-device input for gameplay: `None` while menus, join or reconnect screens are up.
+    pub fn player(&self, id: PadId) -> Option<&PadState> {
+        if self.gated { None } else { self.devices.get(&id) }
+    }
+
+    /// Whether gameplay input is currently gated.
+    pub fn gameplay_gated(&self) -> bool {
+        self.gated
     }
 }
 
@@ -268,13 +365,86 @@ pub(crate) fn update_couch_input(
     #[cfg(debug_assertions)] keys: Res<ButtonInput<KeyCode>>,
     comfort: Res<Comfort>,
     time: Res<Time<Real>>,
+    gate: Option<Res<GameplayGate>>,
+    paused: Option<Res<crate::menu::CouchPaused>>,
 ) {
     let input = &mut *input;
     input.just_pressed.clear();
     input.pressed.clear();
     input.nav = None;
+    let dt = time.delta_secs();
+    let gated = gate.is_some_and(|g| g.is_blocked()) || paused.is_some_and(|p| p.0);
+    input.gated = gated;
 
     let dz = &comfort.settings.input;
+    let deadzone = |v: Vec2| apply_radial_deadzone(v, dz.inner_deadzone, dz.outer_deadzone, dz.response_curve);
+
+    // Per-device state.
+    let mut seen: HashSet<PadId> = HashSet::default();
+    for (entity, pad) in &gamepads {
+        let id = PadId::Gamepad(entity);
+        seen.insert(id);
+        let family = input.pads.iter().find(|p| p.entity == entity).map(|p| p.family).unwrap_or_default();
+        let state = input.devices.entry(id).or_default();
+        state.family = family;
+        state.just_pressed.clear();
+        state.pressed.clear();
+        for action in CouchAction::ALL {
+            let b = action.gamepad_button();
+            if pad.just_pressed(b) {
+                state.just_pressed.insert(action);
+            }
+            if pad.pressed(b) {
+                state.pressed.insert(action);
+            }
+        }
+        let stick = |x, y| Vec2::new(pad.get_unclamped(x).unwrap_or(0.0), pad.get_unclamped(y).unwrap_or(0.0));
+        state.move_stick = deadzone(stick(GamepadAxis::LeftStickX, GamepadAxis::LeftStickY));
+        state.look_stick = deadzone(stick(GamepadAxis::RightStickX, GamepadAxis::RightStickY));
+        let dpad = pad.dpad();
+        if dpad != Vec2::ZERO {
+            state.move_stick = dpad.normalize_or_zero();
+        }
+        state.update_nav(state.move_stick, dt);
+    }
+    #[cfg(debug_assertions)]
+    {
+        let state = input.devices.entry(PadId::Keyboard).or_default();
+        seen.insert(PadId::Keyboard);
+        state.family = ControllerFamily::Generic;
+        state.just_pressed.clear();
+        state.pressed.clear();
+        for action in CouchAction::ALL {
+            if action.debug_keys().iter().any(|k| keys.just_pressed(*k)) {
+                state.just_pressed.insert(action);
+            }
+            if action.debug_keys().iter().any(|k| keys.pressed(*k)) {
+                state.pressed.insert(action);
+            }
+        }
+        let k = |a: KeyCode, b: KeyCode| (keys.pressed(a) || keys.pressed(b)) as i32 as f32;
+        state.move_stick = Vec2::new(
+            k(KeyCode::ArrowRight, KeyCode::KeyD) - k(KeyCode::ArrowLeft, KeyCode::KeyA),
+            k(KeyCode::ArrowUp, KeyCode::KeyW) - k(KeyCode::ArrowDown, KeyCode::KeyS),
+        )
+        .normalize_or_zero();
+        state.look_stick = Vec2::ZERO;
+        state.update_nav(state.move_stick, dt);
+    }
+    input.devices.retain(|id, _| seen.contains(id));
+    for state in input.devices.values_mut() {
+        if gated {
+            // Remember what is held so it does not fire when the gate opens.
+            state.suppressed.extend(state.pressed.iter().copied());
+        } else {
+            let pressed = state.pressed.clone();
+            state.suppressed.retain(|a| pressed.contains(a));
+            for a in state.suppressed.clone() {
+                state.just_pressed.remove(&a);
+                state.pressed.remove(&a);
+            }
+        }
+    }
 
     // The pad that pressed anything this frame becomes active.
     for (entity, pad) in &gamepads {

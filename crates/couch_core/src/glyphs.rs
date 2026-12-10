@@ -151,6 +151,11 @@ pub(crate) fn create_glyph_images(mut commands: Commands, mut images: ResMut<Ass
 #[require(Node)]
 pub struct ButtonGlyph(pub CouchAction);
 
+/// Show a [`ButtonGlyph`] for a specific controller family instead of the active pad's
+/// (e.g. on a join screen card belonging to one player).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct GlyphFamilyOverride(pub ControllerFamily);
+
 #[derive(Component)]
 pub(crate) struct GlyphRendered(ControllerFamily);
 
@@ -158,11 +163,18 @@ pub(crate) fn update_glyphs(
     mut commands: Commands,
     input: Res<CouchInput>,
     images: Option<Res<GlyphImages>>,
-    mut glyphs: Query<(Entity, &ButtonGlyph, &mut Node, &mut BackgroundColor, Option<&GlyphRendered>)>,
+    mut glyphs: Query<(
+        Entity,
+        &ButtonGlyph,
+        &mut Node,
+        &mut BackgroundColor,
+        Option<&GlyphRendered>,
+        Option<&GlyphFamilyOverride>,
+    )>,
 ) {
     let Some(images) = images else { return };
-    let family = input.glyph_family;
-    for (entity, glyph, mut node, mut bg, rendered) in &mut glyphs {
+    for (entity, glyph, mut node, mut bg, rendered, family_override) in &mut glyphs {
+        let family = family_override.map_or(input.glyph_family, |o| o.0);
         if rendered.is_some_and(|r| r.0 == family) {
             continue;
         }

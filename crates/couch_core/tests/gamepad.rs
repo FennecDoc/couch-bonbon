@@ -1,70 +1,18 @@
 //! Headless gamepad tests: simulated DualSense and Switch Pro controllers drive
 //! `CouchInput` through Bevy's real gamepad pipeline (raw events → `Gamepad` components).
 
-use std::time::Duration;
+mod common;
 
 use bevy::{
-    input::{
-        InputPlugin,
-        gamepad::{
-            GamepadConnection, GamepadConnectionEvent, RawGamepadAxisChangedEvent, RawGamepadButtonChangedEvent,
-            RawGamepadEvent,
-        },
-    },
+    input::gamepad::{GamepadConnection, GamepadConnectionEvent},
     math::CompassOctant,
     prelude::*,
-    time::TimeUpdateStrategy,
 };
+use common::*;
 use couch_core::{
-    Comfort, ControllerFamily, CouchAction, CouchInput,
-    couch_contract::{ComfortSettings, GlyphStyle},
-    input::CouchInputPlugin,
+    Comfort, ControllerFamily, CouchAction, GameplayGate, PadId,
+    couch_contract::GlyphStyle,
 };
-
-const FRAME: Duration = Duration::from_millis(50);
-
-fn app() -> App {
-    let mut app = App::new();
-    app.add_plugins((MinimalPlugins, InputPlugin, CouchInputPlugin))
-        .insert_resource(Comfort { settings: ComfortSettings::default() })
-        .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME));
-    app.update();
-    app
-}
-
-/// Send a connection change the way `bevy_gilrs` does: as a raw event and as a
-/// `GamepadConnectionEvent`.
-fn send_connection(app: &mut App, ev: GamepadConnectionEvent) {
-    app.world_mut().write_message(RawGamepadEvent::Connection(ev.clone()));
-    app.world_mut().write_message(ev);
-    app.update();
-}
-
-fn connect(app: &mut App, name: &str, vendor: u16, product: u16) -> Entity {
-    let pad = app.world_mut().spawn_empty().id();
-    send_connection(
-        app,
-        GamepadConnectionEvent::new(
-            pad,
-            GamepadConnection::Connected { name: name.into(), vendor_id: Some(vendor), product_id: Some(product) },
-        ),
-    );
-    pad
-}
-
-fn button(app: &mut App, pad: Entity, button: GamepadButton, value: f32) {
-    app.world_mut().write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(pad, button, value)));
-    app.update();
-}
-
-fn axis(app: &mut App, pad: Entity, axis: GamepadAxis, value: f32) {
-    app.world_mut().write_message(RawGamepadEvent::Axis(RawGamepadAxisChangedEvent::new(pad, axis, value)));
-    app.update();
-}
-
-fn input(app: &App) -> &CouchInput {
-    app.world().resource::<CouchInput>()
-}
 
 #[test]
 fn detects_families_and_switches_prompts_to_last_used_pad() {
@@ -144,4 +92,44 @@ fn disconnect_falls_back_to_remaining_pad() {
     assert_eq!(input(&app).pads.len(), 1);
     assert_eq!(input(&app).active_pad, Some(b));
     assert_eq!(input(&app).glyph_family, ControllerFamily::Nintendo);
+}
+
+#[test]
+fn each_pad_has_its_own_buttons_and_sticks() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    let sp = switch_pro(&mut app);
+    axis(&mut app, ds, GamepadAxis::LeftStickX, 1.0);
+    axis(&mut app, sp, GamepadAxis::LeftStickY, -1.0);
+    button(&mut app, sp, GamepadButton::South, 1.0);
+
+    let i = input(&app);
+    let a = i.player(PadId::Gamepad(ds)).unwrap();
+    let b = i.player(PadId::Gamepad(sp)).unwrap();
+    assert!(a.move_stick.x > 0.99 && a.move_stick.y.abs() < 1e-6);
+    assert!(b.move_stick.y < -0.99 && b.move_stick.x.abs() < 1e-6);
+    assert!(b.just_pressed(CouchAction::Confirm) && !a.pressed(CouchAction::Confirm));
+    assert_eq!(a.family, ControllerFamily::PlayStation);
+    assert_eq!(b.family, ControllerFamily::Nintendo);
+    // Keyboard counts as a device only in debug builds (D-002).
+    assert_eq!(i.pad_ids().contains(&PadId::Keyboard), cfg!(debug_assertions));
+}
+
+#[test]
+fn gate_blocks_gameplay_and_swallows_the_held_button() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    app.world_mut().resource_mut::<GameplayGate>().set("menu", true);
+    // Confirm pressed on the menu (e.g. "Resume")...
+    button(&mut app, ds, GamepadButton::South, 1.0);
+    assert!(input(&app).player(PadId::Gamepad(ds)).is_none());
+    assert!(input(&app).device(PadId::Gamepad(ds)).unwrap().just_pressed(CouchAction::Confirm));
+    // ...closes the menu while the button is still held.
+    app.world_mut().resource_mut::<GameplayGate>().set("menu", false);
+    app.update();
+    let p = input(&app).player(PadId::Gamepad(ds)).unwrap();
+    assert!(!p.pressed(CouchAction::Confirm), "held Confirm must not leak into the game");
+    button(&mut app, ds, GamepadButton::South, 0.0);
+    button(&mut app, ds, GamepadButton::South, 1.0);
+    assert!(input(&app).player(PadId::Gamepad(ds)).unwrap().just_pressed(CouchAction::Confirm));
 }

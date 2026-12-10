@@ -24,6 +24,7 @@ pub mod diagnostics;
 pub mod display;
 pub mod glyphs;
 pub mod input;
+pub mod join;
 pub mod menu;
 pub mod package;
 pub mod saves;
@@ -32,7 +33,7 @@ pub mod settings;
 pub mod ui;
 
 pub use couch_contract;
-pub use input::{ControllerFamily, CouchAction, CouchInput};
+pub use input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, PadId, PadState};
 pub use menu::{CouchPaused, MenuBlocked};
 pub use package::PackageContext;
 pub use saves::SaveStore;
@@ -41,7 +42,8 @@ pub use settings::{Comfort, CouchSession};
 pub mod prelude {
     pub use crate::assets::{AssetStatus, assets_ready};
     pub use crate::glyphs::ButtonGlyph;
-    pub use crate::input::{ControllerFamily, CouchAction, CouchInput};
+    pub use crate::input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, PadId, PadState};
+    pub use crate::join::{JoinOutcome, JoinRequest, PlayerSlots, ReconnectNeeded, player_color};
     pub use crate::menu::{CouchPaused, MenuBlocked};
     pub use crate::package::PackageContext;
     pub use crate::saves::{Loaded, SaveStore};
@@ -139,6 +141,7 @@ impl Plugin for CouchCorePlugin {
                 menu::MenuPlugin,
                 diagnostics::DiagnosticsPlugin { title: self.title.clone() },
                 assets::AssetPreloadPlugin,
+                join::JoinPlugin,
             ))
             .add_systems(Startup, glyphs::create_glyph_images)
             .add_systems(
