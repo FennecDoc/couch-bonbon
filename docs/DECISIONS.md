@@ -1,0 +1,64 @@
+# Decisions Log
+
+Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each entry: context → decision → consequence.
+
+## D-001 Verification responsibility
+- **Context:** All phase exit criteria require an HDMI TV and physical controllers; the build environment has neither.
+- **Decision:** "Done" from the build side = compiles (Linux + Windows), automated tests pass, headless screenshots look right. Hardware sign-off (TV, DualSense, Switch Pro) is done by the project owner on the target laptop.
+- **Target platform:** Windows 10 laptop over HDMI. Owner pulls builds/binaries to test.
+
+## D-002 Keyboard fallback
+- A keyboard fallback is allowed in **debug builds only** (`cfg(debug_assertions)`). Release builds remain gamepad-only.
+
+## D-003 In-game settings & pause live in the game process
+- **Context:** Spec passes settings once at launch but also promises live sliders and a global pause menu while games run, while the launcher is suspended.
+- **Decision:** The pause menu and comfort overlay live inside each game via `CouchCorePlugin`. Changes are written to `comfort.toml`. No live launcher↔game IPC in v1; the launcher re-reads `comfort.toml` when the game exits.
+
+## D-004 Hung games
+- No gamepad force-kill in v1. If a game freezes, the user closes it with the laptop keyboard/mouse (e.g. Alt+F4 / Task Manager). The launcher must handle the resulting non-zero exit gracefully.
+
+## D-005 Compatibility contract is a Bevy-free crate
+- **Context:** Games statically link Bevy and `couch_core`, so versioning games against the `couch_core` crate would couple them to the launcher's Bevy version, defeating process isolation.
+- **Decision:** A separate crate, `couch_contract`, with **no Bevy dependency**, defines the manifest schema, comfort settings schema, platform paths, and launch protocol. It carries its own `CONTRACT_VERSION`; `runtime_version_req` in manifests is checked against it. The launch contract is fixed in Phases 1–2 (before the Phase 2 game consumes it).
+
+## D-006 Display mode
+- Borderless fullscreen at the monitor's current desktop mode. No resolution/refresh-rate switching (not possible in borderless; exclusive mode avoided). Present mode FIFO (V-Sync) by default, Mailbox optional.
+- Monitor choice: a saved preference if set, otherwise the primary monitor. (A largest-monitor heuristic may be added if the primary is the laptop panel in practice.)
+
+## D-007 Comfort "enforcement" scope
+- **Enforced by the runtime** (applies to every game using `CouchCorePlugin`): UI scale, gamma/brightness cap, night dimming, blue-light reduction.
+- **Cooperative flags** (games must respect them): disable camera shake, suppress screen flashes, bloom/luminance ceiling. Exposed as a resource games read.
+
+## D-008 Controllers
+- v1 supports **DualSense** and **Switch Pro**. Joy-Cons deferred (a pair appears as two devices).
+- "Bottom face = Confirm, Right face = Back" is **positional**: on Switch the bottom button (labelled B) confirms. Glyphs show the label printed on the physical button.
+
+## D-009 Player assignment (2+ players)
+- Shared "Join" screen provided by `couch_core` (FIFA-style): each pad presses Confirm to join, then moves its icon left/right into a player slot; everyone confirms to start. The result is a `PlayerSlots` resource mapping slot → gamepad.
+- Games declare `players` (min/max) in the manifest. Single-player games skip the screen: the pad that pressed Confirm first is Player 1. Games may opt out and do their own assignment.
+- Built in Phase 2 alongside the first game.
+
+## D-010 Art, glyphs & licensing
+- No trademarked console glyph art. Button prompts are a CC0 icon pack or drawn procedurally. Game art is CC0 or procedural. Fonts are OFL.
+- Repo licence: **MIT OR Apache-2.0** (Rust ecosystem convention) — default, owner may override.
+
+## D-011 Naming
+- Product: **Couch Bonbon**. Crates: `couch_contract`, `couch_core`, `couch_launcher`, …. Data/config folder name: `couch_bonbon`. Package IDs: reverse-DNS chosen by each creator (example: `org.couchbonbon.<game>`). Default, owner may override.
+
+## D-012 Paths (resolved via the `directories`-style platform conventions)
+| Purpose | Windows | Linux |
+|---|---|---|
+| Config (`comfort.toml`, launcher settings) | `%APPDATA%\couch_bonbon\config\` | `~/.config/couch_bonbon/` |
+| Saves | `%APPDATA%\couch_bonbon\saves\<save_namespace>\` | `~/.local/share/couch_bonbon/saves/<save_namespace>/` |
+| User-installed packages | `%APPDATA%\couch_bonbon\packages\` | `~/.local/share/couch_bonbon/packages/` |
+| Bundled packages | `<launcher dir>\games\` | `<launcher dir>/games/` |
+
+## D-013 Manifest hardening
+- `entrypoint` binary is per-platform (`windows`, `linux`); both optional, at least one required.
+- `binary`, media paths and `save_namespace` are validated: relative, no `..`, no absolute/drive/UNC paths; `save_namespace` is `[a-z0-9_-]+`.
+- Optional badge fields (e.g. `target_fps`) feed launcher badges.
+- "Sandboxed saves" is a directory convention, not a security boundary.
+
+## D-014 Deferred
+- CPU/GPU temperature telemetry (platform-specific).
+- Gamepad-driven force-kill of a hung game (see D-004).
