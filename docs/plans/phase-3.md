@@ -5,12 +5,12 @@ Branch: `phase-3/launcher`. Hardware testing of Phases 1, 2 and 3 is done togeth
 ## Status (build done, awaiting owner approval)
 | Exit criterion | Result | Evidence |
 |---|---|---|
-| Bundle for Linux and Windows | Linux done; Windows pending CI | `cargo xtask bundle`; Windows CI uploads `couch-bonbon-windows-x64` |
+| Bundle for Linux and Windows | Done | `cargo xtask bundle`; Windows CI uploads `couch-bonbon-windows-x64` |
 | Finds packages, shows them, launches, waits, comes back with input | Done on Linux (Xvfb + openbox) | `--check-launch`; end-to-end run; `tests/handover.rs`; screenshots below |
 | Crash → 10-foot notice | Done | `crash-notice.png` (exit code 3 + log path) |
 | Comfort round trip | Done | game → launcher: game set night dim 15 %, launcher reloaded it (`comfort-change-carried-back.png`); launcher → game: settings saved before launch (`tests/handover.rs`) |
 | Tests, clippy, fmt, Windows cross-check | Done | 99 tests; clippy clean for Linux and the Windows target |
-| Windows CI (`check-bundle` launches both games through the real supervisor) | Pending | CI run on the latest commit |
+| Windows CI (`check-bundle` launches both games through the real supervisor) | Done | run 48500985586 on 21f0672: both games "[ OK ] started by the launcher", "launcher check passed", 80 MB artifact |
 | Focus return on Windows | **Not verified** — top hardware-test item | needs a real Windows PC + TV |
 
 Screenshots: `docs/screenshots/phase-3/`.
