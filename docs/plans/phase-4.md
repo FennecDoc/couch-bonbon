@@ -2,7 +2,7 @@
 
 Branch: `phase-4/packaging`. Hardware testing of Phases 1–4 is done together after Phase 4 is built (D-024).
 
-## Status (build done, awaiting owner approval)
+## Status (approved and merged, D-027)
 | Exit criterion | Result | Evidence |
 |---|---|---|
 | `cargo couch pack` / `check` | Done | Comfort Lab → one `.couch` file (4 files, 54.6 MB, check passed); Windows CI packs and checks it and uploads `couch-files` |

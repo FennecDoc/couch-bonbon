@@ -125,3 +125,8 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   - A release program that fails before its first frame shows a Windows message box only when the user started it directly; never for a game the launcher started, and never during `--self-check` / `--check-launch`.
   - Debug-only test hook `COUCH_UNPACK_DELAY_SECS`.
 - **Details:** `docs/plans/phase-4.md`, "Status" and "Deviations found while building".
+
+## D-027 Phase 4 approved
+- **Date:** 2026-12-10.
+- **Decision:** The owner approved Phase 4 (packaging, compatibility, release) and it was merged into `main` after CI passed on the final commit. D-026's build defaults stand unless the owner vetoes them.
+- **Consequence:** Combined hardware testing of Phases 1–4 is next (`docs/Phase-4-Digest.pdf`, D-024); fixes from it follow before the next phase.
