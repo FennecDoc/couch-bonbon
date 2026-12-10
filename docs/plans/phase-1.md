@@ -56,7 +56,7 @@ Simple 3D scene (lit primitives, bright emissive objects) + right-side comfort p
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 35 tests pass (contract 18, core 12 unit + 5 headless gamepad) |
+| `cargo test --workspace` | 37 tests pass (contract 18, core 13 unit + 5 headless gamepad, + doctest) |
 | `cargo clippy --workspace --all-targets`, `cargo fmt --check` | clean |
 | Windows target (`cargo check --target x86_64-pc-windows-gnu`, full Bevy cross-build of a spike) | compiles; **not run on Windows** — needs owner test |
 | Headless render (Xvfb + lavapipe) | 3D scene, UI, glyphs render — see `docs/screenshots/phase-1/` |
@@ -65,6 +65,8 @@ Simple 3D scene (lit primitives, bright emissive objects) + right-side comfort p
 | End-to-end via debug keyboard | Pause → navigate to Night dimming → adjust ×4 → value 0.20 persisted to `comfort.toml` |
 | Gamepad pipeline (simulated DualSense 054C / Switch Pro 057E via Bevy raw gamepad events) | family detection, prompt flip to last-used pad, positional Confirm/Back, D-pad repeat, stick deadzone, disconnect fallback — all pass |
 | Comfort pass on every main-texture path | sRGB-encoded (default LDR), linear LDR, HDR: near-neutral setting matches unfiltered within 1 level; filtered differs |
+| Glow limit | halo beside the emissive sphere: mean RGB (90,104,123) at 100% → (73,77,92) at 0% |
+| Menu at 175% UI size | panel shrinks to fit the screen (`FitToScreen`); Comfort Lab layout fits — screenshots committed |
 | OS scale factor 1.5 at 4K | UI scale 1.33 → frame identical to scale 1.0 (title region diff 0) |
 | Real controllers on Windows (gilrs backend, Steam Input interference) | **untested** — owner sign-off |
 

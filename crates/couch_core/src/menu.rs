@@ -7,8 +7,8 @@ use couch_contract::{ComfortSettings, GlyphStyle, PresentModePref, ResponseCurve
 use crate::input::{CouchAction, CouchInput};
 use crate::settings::{Comfort, CouchSession};
 use crate::ui::{
-    Activate, Adjust, Adjustable, CouchFonts, FocusOrder, Focusable, ModalScope, bold_text, hint_bar, item_node, text,
-    theme,
+    Activate, Adjust, Adjustable, CouchFonts, FitToScreen, FocusOrder, Focusable, ModalScope, bold_text, hint_bar,
+    item_node, text, theme,
 };
 
 /// Whether the pause menu is open. Games should pause gameplay while this is `true`.
@@ -295,9 +295,11 @@ fn spawn_menu(
                     row_gap: px(28),
                     padding: UiRect::all(px(48)),
                     width: px(1500),
+                    flex_shrink: 0.0,
                     border_radius: BorderRadius::all(px(24)),
                     ..default()
                 },
+                FitToScreen::default(),
                 BackgroundColor(theme::BG_PANEL),
                 children![
                     bold_text("Paused \u{2014} Comfort & Settings", theme::FONT_TITLE, theme::TEXT, fonts),

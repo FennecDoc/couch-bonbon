@@ -147,7 +147,16 @@ fn setup_ui(mut commands: Commands, fonts: Res<CouchFonts>) {
                 BackgroundColor(Color::srgba(0.05, 0.06, 0.09, 0.78)),
                 Children::spawn((
                     Spawn(bold_text("Button prompts", theme::FONT_BODY, theme::TEXT_DIM, &fonts)),
-                    SpawnIter(rows.into_iter()),
+                    Spawn((
+                        Node {
+                            display: Display::Grid,
+                            grid_template_columns: RepeatedGridTrack::auto(2),
+                            column_gap: px(48),
+                            row_gap: px(12),
+                            ..default()
+                        },
+                        Children::spawn(SpawnIter(rows.into_iter())),
+                    )),
                 )),
             ),
             hint_bar(&[

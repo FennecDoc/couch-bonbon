@@ -117,7 +117,7 @@ impl Plugin for UiKitPlugin {
                     .in_set(UiNavSystems)
                     .after(crate::CouchSystems::Input),
             )
-            .add_systems(Update, style_focus);
+            .add_systems(Update, (style_focus, fit_to_screen));
     }
 }
 
@@ -241,6 +241,43 @@ fn style_focus(
     }
 }
 
+/// Uniformly shrink this node (via `UiTransform` scale) so it never exceeds `margin`
+/// (fraction) of the window, e.g. menus at large "Text & UI size" settings.
+/// Use on a centred, non-shrinking panel.
+#[derive(Component, Clone, Copy, Debug)]
+#[require(UiTransform)]
+pub struct FitToScreen {
+    pub margin: f32,
+}
+
+impl Default for FitToScreen {
+    fn default() -> Self {
+        Self { margin: 0.94 }
+    }
+}
+
+/// Scale factor that fits `content` inside `margin * available` (never enlarges).
+pub fn fit_scale(content: Vec2, available: Vec2, margin: f32) -> f32 {
+    if content.x <= 0.0 || content.y <= 0.0 {
+        return 1.0;
+    }
+    (available.x * margin / content.x).min(available.y * margin / content.y).min(1.0)
+}
+
+fn fit_to_screen(
+    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mut q: Query<(&FitToScreen, &ComputedNode, &mut UiTransform)>,
+) {
+    let Ok(window) = window.single() else { return };
+    let available = Vec2::new(window.resolution.physical_width() as f32, window.resolution.physical_height() as f32);
+    for (fit, computed, mut transform) in &mut q {
+        let s = fit_scale(computed.size, available, fit.margin);
+        if (transform.scale.x - s).abs() > 1e-3 {
+            transform.scale = Vec2::splat(s);
+        }
+    }
+}
+
 // ---------- widget helpers ----------
 
 /// Standard node for a focusable row/button.
@@ -269,18 +306,52 @@ pub fn bold_text(value: impl Into<String>, size: f32, color: Color, fonts: &Couc
 }
 
 /// A row of button prompts, e.g. `[Confirm] Select  [Back] Back`.
+/// An empty label groups that glyph with the next hint (`[L1][R1] Switch column`).
 pub fn hint_bar(hints: &[(CouchAction, &str)]) -> impl Bundle {
     let children: Vec<_> = hints
         .iter()
         .map(|(action, label)| {
+            let grouped = label.is_empty();
             (
-                Node { align_items: AlignItems::Center, column_gap: px(10), ..default() },
-                Children::spawn((Spawn(ButtonGlyph(*action)), Spawn(text(*label, theme::FONT_MIN, theme::TEXT_DIM)))),
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(10),
+                    // Pull the next hint close (bar gap is 36).
+                    margin: UiRect::right(px(if grouped { -28.0 } else { 0.0 })),
+                    ..default()
+                },
+                Children::spawn((
+                    Spawn(ButtonGlyph(*action)),
+                    Spawn((
+                        text(*label, theme::FONT_MIN, theme::TEXT_DIM),
+                        TextLayout { linebreak: LineBreak::NoWrap, ..default() },
+                        if grouped { Node { display: Display::None, ..default() } } else { Node::default() },
+                    )),
+                )),
             )
         })
         .collect();
     (
-        Node { column_gap: px(36), align_items: AlignItems::Center, ..default() },
+        Node {
+            column_gap: px(36),
+            row_gap: px(12),
+            align_items: AlignItems::Center,
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        },
         Children::spawn(SpawnIter(children.into_iter())),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fit_scale_only_shrinks() {
+        assert_eq!(fit_scale(Vec2::new(100.0, 100.0), Vec2::new(1920.0, 1080.0), 0.94), 1.0);
+        let s = fit_scale(Vec2::new(2625.0, 1580.0), Vec2::new(1920.0, 1080.0), 0.94);
+        assert!(s * 2625.0 <= 1920.0 * 0.94 + 0.01 && s * 1580.0 <= 1080.0 * 0.94 + 0.01);
+        assert_eq!(fit_scale(Vec2::ZERO, Vec2::new(1920.0, 1080.0), 0.94), 1.0);
+    }
 }
