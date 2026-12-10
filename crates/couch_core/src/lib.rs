@@ -162,10 +162,7 @@ impl Plugin for CouchCorePlugin {
                     apply_volume,
                 ),
             )
-            .add_systems(
-                Update,
-                settings::reload_comfort.before(display::update_ui_scale),
-            )
+            .add_systems(Update, settings::reload_comfort.before(display::update_ui_scale))
             .add_systems(Last, (settings::persist_comfort, hand_focus_back_on_exit));
         #[cfg(debug_assertions)]
         app.add_plugins(script::ScriptPlugin);

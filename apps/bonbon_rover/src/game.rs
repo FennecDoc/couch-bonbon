@@ -138,6 +138,14 @@ pub fn spawn_camera_and_light(mut commands: Commands) {
 // ---------------------------------------------------------------------------------------
 // Title / join / results flow
 
+/// Players to ask the join screen for: the manifest's range, limited to what this game
+/// supports (1–2). Without a package (`cargo run`), 1–2.
+pub fn player_range(manifest: Option<(u8, u8)>) -> (usize, usize) {
+    let (min, max) = manifest.unwrap_or((1, 2));
+    let max = (max as usize).clamp(1, 2);
+    ((min as usize).clamp(1, max), max)
+}
+
 /// A device that pressed Confirm this frame (ignores the gameplay gate).
 fn confirming_device(input: &CouchInput) -> Option<PadId> {
     input.pad_ids().into_iter().find(|id| input.device(*id).is_some_and(|d| d.just_pressed(CouchAction::Confirm)))
@@ -148,10 +156,12 @@ pub fn title_input(
     input: Res<CouchInput>,
     mut next: ResMut<NextState<AppState>>,
     sfx: Res<Sfx>,
+    package: Res<PackageContext>,
 ) {
     if let Some(pad) = confirming_device(&input) {
         play(&mut commands, &sfx.select);
-        commands.insert_resource(JoinRequest { first: Some(pad), ..JoinRequest::new(1, 2) });
+        let (min, max) = player_range(package.players());
+        commands.insert_resource(JoinRequest { first: Some(pad), ..JoinRequest::new(min, max) });
         next.set(AppState::Joining);
     }
 }
@@ -560,5 +570,18 @@ pub fn build_arena(
             Transform::from_xyz(s.pos[0], 0.02, s.pos[1])
                 .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::player_range;
+
+    #[test]
+    fn players_come_from_the_manifest_within_what_the_game_supports() {
+        assert_eq!(player_range(None), (1, 2));
+        assert_eq!(player_range(Some((1, 2))), (1, 2));
+        assert_eq!(player_range(Some((1, 1))), (1, 1));
+        assert_eq!(player_range(Some((2, 4))), (2, 2));
     }
 }

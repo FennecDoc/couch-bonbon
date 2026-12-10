@@ -631,9 +631,12 @@ pub(crate) fn update_couch_input(
                 || !input.pressed.is_empty()
                 || tap.is_some()
                 || held.is_some()
-                || gamepads.iter().any(|(_, p)| p.get_pressed().next().is_some() || p.get_just_pressed().next().is_some());
+                || gamepads
+                    .iter()
+                    .any(|(_, p)| p.get_pressed().next().is_some() || p.get_just_pressed().next().is_some());
             #[cfg(debug_assertions)]
-            let anything_down = anything_down || keys.get_pressed().next().is_some() || keys.get_just_pressed().next().is_some();
+            let anything_down =
+                anything_down || keys.get_pressed().next().is_some() || keys.get_just_pressed().next().is_some();
             if !anything_down {
                 // This clean frame still reports nothing; input is live from the next one.
                 suspension.awaiting_release = false;

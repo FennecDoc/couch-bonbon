@@ -335,9 +335,10 @@ fn spawn_menu(
     session: &CouchSession,
     config: &MenuConfig,
 ) -> Entity {
-    let quit_label = config.quit_label.clone().unwrap_or_else(|| {
-        if session.launched_by_launcher() { "Quit to Library" } else { "Quit Game" }.into()
-    });
+    let quit_label = config
+        .quit_label
+        .clone()
+        .unwrap_or_else(|| if session.launched_by_launcher() { "Quit to Library" } else { "Quit Game" }.into());
     let system = (!config.system_lines.is_empty()).then(|| system_panel(&config.system_lines, fonts));
     commands
         .spawn((

@@ -22,6 +22,13 @@ pub struct PackageContext {
     pub asset_root: Option<PathBuf>,
 }
 
+impl PackageContext {
+    /// `capabilities.players` (min, max) from the manifest, when running from a package.
+    pub fn players(&self) -> Option<(u8, u8)> {
+        self.package.as_ref().map(|p| (p.manifest.capabilities.players.min, p.manifest.capabilities.players.max))
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Resolution {
     pub package: Option<Package>,

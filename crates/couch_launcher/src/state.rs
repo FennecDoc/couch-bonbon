@@ -31,7 +31,9 @@ impl LauncherState {
             Err(e) => (Self::default(), Some(format!("could not read {}: {e}", path.display()))),
             Ok(text) => match toml::from_str::<Self>(&text) {
                 Ok(s) => (s, None),
-                Err(e) => (Self::default(), Some(format!("{} is invalid ({}); starting fresh", path.display(), e.message()))),
+                Err(e) => {
+                    (Self::default(), Some(format!("{} is invalid ({}); starting fresh", path.display(), e.message())))
+                }
             },
         }
     }

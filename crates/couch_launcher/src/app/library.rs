@@ -1,0 +1,688 @@
+//! The library screen: hero banner for the focused game, a "Recently played" row and the
+//! library carousel, plus the running card and dialogs (notices, quit).
+
+use bevy::{input_focus::InputFocus, prelude::*};
+use couch_contract::Manifest;
+use couch_core::{
+    InputSuspension, MenuQuitRequested,
+    prelude::*,
+    ui::{FitToScreen, bold_text, hint_bar, item_node, text},
+};
+
+use super::{
+    LauncherData, Library,
+    art::{ArtCache, ArtSlot},
+    handover::{GameEnded, Running, StartGame},
+};
+use crate::registry::Status;
+
+const CARD: f32 = 300.0;
+const RECENT_CARD: f32 = 190.0;
+const CARD_GAP: f32 = 36.0;
+const ROW_LEFT: f32 = 96.0;
+const GREYED: Color = Color::srgba(0.35, 0.35, 0.38, 1.0);
+const WARN: Color = Color::srgb(1.0, 0.55, 0.45);
+
+pub struct LibraryPlugin;
+
+impl Plugin for LibraryPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Selected>()
+            .init_resource::<DialogState>()
+            .add_systems(Startup, init_selection)
+            .add_systems(
+                Update,
+                (
+                    rebuild_library,
+                    remember_focus,
+                    update_hero,
+                    scroll_rows,
+                    on_back,
+                    on_game_ended,
+                    show_dialog,
+                    show_running_card,
+                    block_menu,
+                )
+                    .chain(),
+            )
+            .add_observer(on_activate);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Row {
+    Recent,
+    Library,
+}
+
+/// Id of the game the focus ring is on (survives rebuilds and restarts).
+#[derive(Resource, Default, Debug)]
+struct Selected(Option<String>);
+
+#[derive(Component)]
+struct LibraryRoot;
+
+#[derive(Component, Clone, Copy)]
+struct Card {
+    entry: usize,
+    row: Row,
+    position: usize,
+}
+
+#[derive(Component)]
+struct RowStrip {
+    row: Row,
+    index: usize,
+}
+
+#[derive(Component)]
+struct HeroImage;
+#[derive(Component)]
+struct HeroTitle;
+#[derive(Component)]
+struct HeroSynopsis;
+#[derive(Component)]
+struct HeroBadges;
+#[derive(Component)]
+struct HeroStatus;
+
+#[derive(Component)]
+struct RunningCard;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Dialog {
+    Notice { title: String, body: String },
+    ConfirmQuit,
+}
+
+#[derive(Resource, Default)]
+struct DialogState {
+    current: Option<Dialog>,
+    shown: Option<Entity>,
+    dirty: bool,
+}
+
+impl DialogState {
+    fn open(&mut self, d: Dialog) {
+        self.current = Some(d);
+        self.dirty = true;
+    }
+    fn close(&mut self) {
+        self.current = None;
+        self.dirty = true;
+    }
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum DialogButton {
+    Ok,
+    Quit,
+    Stay,
+}
+
+/// Badges shown in the hero banner.
+pub fn badges(m: &Manifest) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(fps) = m.capabilities.target_fps {
+        out.push(format!("{fps} FPS"));
+    }
+    let p = m.capabilities.players;
+    out.push(match (p.min, p.max) {
+        (1, 1) => "1 Player".into(),
+        (a, b) if a == b => format!("{a} Players"),
+        (a, b) => format!("{a}\u{2013}{b} Players"),
+    });
+    let names: Vec<&str> = m
+        .capabilities
+        .supported_controllers
+        .iter()
+        .filter_map(|c| match c.to_ascii_lowercase().as_str() {
+            "dualsense" => Some("DualSense"),
+            "switchpro" | "switch_pro" => Some("Switch Pro"),
+            _ => None,
+        })
+        .collect();
+    if !names.is_empty() {
+        out.push(names.join(" \u{00B7} "));
+    }
+    out
+}
+
+/// A stable, muted colour per game for placeholders.
+fn placeholder(id: &str, dark: bool) -> Color {
+    let h = id.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
+    let hue = (h % 360) as f32;
+    if dark { Color::hsl(hue, 0.35, 0.16) } else { Color::hsl(hue, 0.45, 0.38) }
+}
+
+fn initials(title: &str) -> String {
+    title.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase()
+}
+
+fn init_selection(data: Res<LauncherData>, library: Res<Library>, mut selected: ResMut<Selected>) {
+    selected.0 =
+        data.state.last_focused.clone().filter(|id| library.find(id).is_some()).or_else(|| {
+            library.entries.iter().find(|e| e.is_ready()).or(library.entries.first()).map(|e| e.id.clone())
+        });
+}
+
+fn card(library: &Library, entry: usize, row: Row, position: usize, size: f32, default_focus: bool) -> impl Bundle {
+    let e = &library.entries[entry];
+    let icon = e.package.as_ref().and_then(|p| p.manifest.media.icon.as_ref().map(|i| p.resolve(i)));
+    let has_icon = icon.as_ref().is_some_and(|p| p.is_file());
+    let ready = e.is_ready();
+    let art = ArtSlot::new(icon, placeholder(&e.id, false)).tinted(if ready { Color::WHITE } else { GREYED });
+    let badge = match &e.status {
+        Status::Ready => None,
+        Status::Incompatible { .. } => Some("Needs update"),
+        Status::Broken { .. } => Some("Can't start"),
+    };
+    let title_size = if row == Row::Library { theme::FONT_BODY } else { theme::FONT_MIN };
+    (
+        Card { entry, row, position },
+        Focusable,
+        Node {
+            flex_direction: FlexDirection::Column,
+            width: px(size),
+            flex_shrink: 0.0,
+            row_gap: px(10),
+            padding: UiRect::all(px(8)),
+            border: UiRect::all(px(theme::FOCUS_BORDER)),
+            border_radius: BorderRadius::all(px(20)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+        // Initial focus: the remembered game, else the first library card.
+        FocusOrder(match (default_focus, row) {
+            (true, _) => -10,
+            (false, Row::Library) => 0,
+            (false, Row::Recent) => 5,
+        }),
+        children![
+            (
+                Node {
+                    width: percent(100),
+                    aspect_ratio: Some(1.0),
+                    border_radius: BorderRadius::all(px(14)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                art,
+                children![
+                    (
+                        text(if has_icon { String::new() } else { initials(&e.title) }, size * 0.3, theme::TEXT),
+                        Node { position_type: PositionType::Absolute, ..default() },
+                    ),
+                    (
+                        Node {
+                            position_type: PositionType::Absolute,
+                            bottom: px(10),
+                            padding: UiRect::axes(px(12), px(4)),
+                            border_radius: BorderRadius::all(px(10)),
+                            display: if badge.is_some() { Display::Flex } else { Display::None },
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.75)),
+                        children![text(badge.unwrap_or_default(), theme::FONT_MIN, WARN)],
+                    ),
+                ]
+            ),
+            (
+                text(e.title.clone(), title_size, if ready { theme::TEXT } else { theme::TEXT_DIM }),
+                TextLayout { linebreak: LineBreak::NoWrap, ..default() },
+                Node { margin: UiRect::left(px(6)), overflow: Overflow::clip(), ..default() },
+            ),
+        ],
+    )
+}
+
+fn strip(row: Row, cards: Vec<impl Bundle>) -> impl Bundle {
+    (
+        RowStrip { row, index: 0 },
+        Node { column_gap: px(CARD_GAP), left: px(ROW_LEFT), align_items: AlignItems::FlexStart, ..default() },
+        Children::spawn(SpawnIter(cards.into_iter())),
+    )
+}
+
+fn rebuild_library(
+    mut commands: Commands,
+    library: Res<Library>,
+    data: Res<LauncherData>,
+    selected: Res<Selected>,
+    fonts: Res<CouchFonts>,
+    roots: Query<Entity, With<LibraryRoot>>,
+    mut focus: ResMut<InputFocus>,
+) {
+    if !library.is_changed() && !data.is_changed() && !roots.is_empty() {
+        return;
+    }
+    // Only the recently-played list matters from `data`; rebuilding on any change is cheap.
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    focus.clear();
+
+    let sel = selected.0.as_deref();
+    let lib_cards: Vec<_> = (0..library.entries.len())
+        .map(|i| card(&library, i, Row::Library, i, CARD, Some(library.entries[i].id.as_str()) == sel))
+        .collect();
+    let recent: Vec<usize> = data.state.recent.iter().filter_map(|r| library.find(&r.id)).take(5).collect();
+    let recent_cards: Vec<_> =
+        recent.iter().enumerate().map(|(pos, &i)| card(&library, i, Row::Recent, pos, RECENT_CARD, false)).collect();
+    let has_recent = !recent_cards.is_empty();
+    let empty = library.entries.is_empty();
+
+    let mut root = commands.spawn((
+        LibraryRoot,
+        Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, ..default() },
+        BackgroundColor(Color::srgb(0.04, 0.045, 0.06)),
+    ));
+    root.with_children(|r| {
+        // Hero art behind everything, darkened so text stays readable.
+        r.spawn((
+            HeroImage,
+            ArtSlot::new(None, Color::srgb(0.08, 0.09, 0.12)),
+            Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+        ));
+        r.spawn((
+            Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+        ));
+        r.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(55),
+                bottom: px(0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.02, 0.04, 0.72)),
+        ));
+
+        // Banner text.
+        r.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: px(18),
+            padding: UiRect { left: px(ROW_LEFT), top: px(72), ..default() },
+            max_width: px(1150),
+            ..default()
+        })
+        .with_children(|b| {
+            b.spawn(bold_text("COUCH BONBON", theme::FONT_MIN, theme::ACCENT, &fonts));
+            b.spawn((HeroTitle, bold_text("", 76.0, theme::TEXT, &fonts)));
+            b.spawn((HeroBadges, Node { column_gap: px(14), flex_wrap: FlexWrap::Wrap, row_gap: px(10), ..default() }));
+            b.spawn((HeroSynopsis, text("", theme::FONT_BODY, theme::TEXT)));
+            b.spawn((HeroStatus, text("", theme::FONT_BODY, WARN)));
+        });
+
+        r.spawn(Node { flex_grow: 1.0, ..default() });
+
+        if empty {
+            let mut msg = String::from("No games found yet.\nCouch Bonbon looks for game packages in:");
+            for root in library.roots.describe() {
+                msg.push_str(&format!("\n  \u{2022} {root}"));
+            }
+            r.spawn((
+                Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(120), ..default() }, ..default() },
+                text(msg, theme::FONT_BODY, theme::TEXT),
+            ));
+        }
+        if has_recent {
+            r.spawn((
+                Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(12), ..default() }, ..default() },
+                bold_text("Recently played", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+            ));
+            r.spawn(strip(Row::Recent, recent_cards));
+        }
+        if !empty {
+            r.spawn((
+                Node { margin: UiRect { left: px(ROW_LEFT), top: px(28), bottom: px(12), ..default() }, ..default() },
+                bold_text("Library", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+            ));
+            r.spawn(strip(Row::Library, lib_cards));
+        }
+        r.spawn((
+            Node { margin: UiRect { left: px(ROW_LEFT), top: px(30), bottom: px(44), ..default() }, ..default() },
+            hint_bar(&[(CouchAction::Confirm, "Play"), (CouchAction::Pause, "Settings"), (CouchAction::Back, "Quit")]),
+        ));
+    });
+}
+
+fn remember_focus(
+    focus: Res<InputFocus>,
+    cards: Query<&Card>,
+    library: Res<Library>,
+    mut selected: ResMut<Selected>,
+    mut strips: Query<&mut RowStrip>,
+) {
+    if !focus.is_changed() {
+        return;
+    }
+    let Some(card) = focus.get().and_then(|e| cards.get(e).ok()) else { return };
+    let id = library.entries.get(card.entry).map(|e| e.id.clone());
+    if selected.0 != id {
+        selected.0 = id;
+    }
+    for mut s in &mut strips {
+        if s.row == card.row && s.index != card.position {
+            s.index = card.position;
+        }
+    }
+}
+
+fn update_hero(
+    selected: Res<Selected>,
+    library: Res<Library>,
+    roots: Query<(), Added<LibraryRoot>>,
+    mut hero: Query<&mut ArtSlot, With<HeroImage>>,
+    mut texts: ParamSet<(
+        Query<&mut Text, With<HeroTitle>>,
+        Query<&mut Text, With<HeroSynopsis>>,
+        Query<&mut Text, With<HeroStatus>>,
+    )>,
+    badges_q: Query<Entity, With<HeroBadges>>,
+    mut commands: Commands,
+) {
+    if !selected.is_changed() && roots.is_empty() && !library.is_changed() {
+        return;
+    }
+    let Some(entry) = selected.0.as_deref().and_then(|id| library.find(id)).map(|i| &library.entries[i]) else {
+        return;
+    };
+    let manifest = entry.package.as_ref().map(|p| &p.manifest);
+    let hero_path = entry.package.as_ref().and_then(|p| p.manifest.media.hero.as_ref().map(|h| p.resolve(h)));
+    for mut slot in &mut hero {
+        let tint = if entry.is_ready() { Color::WHITE } else { GREYED };
+        slot.set(hero_path.clone(), placeholder(&entry.id, true), tint);
+    }
+    for mut t in &mut texts.p0() {
+        t.0 = entry.title.clone();
+    }
+    for mut t in &mut texts.p1() {
+        t.0 = manifest.map(|m| m.package.synopsis.clone()).unwrap_or_default();
+    }
+    for mut t in &mut texts.p2() {
+        t.0 = entry.status_text().unwrap_or_default();
+    }
+    let chips = manifest.map(badges).unwrap_or_default();
+    for e in &badges_q {
+        commands.entity(e).despawn_children();
+        commands.entity(e).with_children(|b| {
+            for chip in &chips {
+                b.spawn((
+                    Node {
+                        padding: UiRect::axes(px(18), px(6)),
+                        border_radius: BorderRadius::all(px(12)),
+                        border: UiRect::all(px(2)),
+                        ..default()
+                    },
+                    BorderColor::all(theme::TEXT_DIM),
+                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+                    children![text(chip.clone(), theme::FONT_MIN, theme::TEXT)],
+                ));
+            }
+        });
+    }
+}
+
+/// Keep the focused card at the left edge of its row (console-style carousel).
+fn scroll_rows(time: Res<Time<Real>>, mut strips: Query<(&RowStrip, &mut Node)>) {
+    let k = 1.0 - (-time.delta_secs() * 14.0).exp();
+    for (strip, mut node) in &mut strips {
+        let size = if strip.row == Row::Library { CARD } else { RECENT_CARD };
+        let target = ROW_LEFT - strip.index as f32 * (size + CARD_GAP);
+        let Val::Px(current) = node.left else {
+            node.left = px(target);
+            continue;
+        };
+        let next = current + (target - current) * k;
+        if (next - current).abs() > 0.1 {
+            node.left = px(next);
+        } else if current != target {
+            node.left = px(target);
+        }
+    }
+}
+
+fn on_activate(
+    ev: On<Activate>,
+    cards: Query<&Card>,
+    buttons: Query<&DialogButton>,
+    library: Res<Library>,
+    mut start: MessageWriter<StartGame>,
+    mut dialog: ResMut<DialogState>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if let Ok(button) = buttons.get(ev.entity) {
+        match button {
+            DialogButton::Quit => {
+                exit.write(AppExit::Success);
+            }
+            DialogButton::Ok | DialogButton::Stay => dialog.close(),
+        }
+        return;
+    }
+    if let Ok(card) = cards.get(ev.entity) {
+        let e = &library.entries[card.entry];
+        match e.status_text() {
+            None => {
+                start.write(StartGame(card.entry));
+            }
+            Some(reason) => dialog.open(Dialog::Notice { title: e.title.clone(), body: reason }),
+        }
+    }
+}
+
+fn on_back(
+    mut input: ResMut<CouchInput>,
+    paused: Res<CouchPaused>,
+    running: Res<Running>,
+    mut dialog: ResMut<DialogState>,
+    mut quit: MessageReader<MenuQuitRequested>,
+) {
+    if quit.read().count() > 0 {
+        dialog.open(Dialog::ConfirmQuit);
+        return;
+    }
+    if paused.0 || input.menu_open_this_frame() || running.0.is_some() || !input.just_pressed(CouchAction::Back) {
+        return;
+    }
+    input.consume(CouchAction::Back);
+    match dialog.current {
+        Some(_) => dialog.close(),
+        None => dialog.open(Dialog::ConfirmQuit),
+    }
+}
+
+fn on_game_ended(
+    mut ended: MessageReader<GameEnded>,
+    mut dialog: ResMut<DialogState>,
+    mut library: ResMut<Library>,
+    mut art: ResMut<ArtCache>,
+) {
+    let Some(ev) = ended.read().last().cloned() else { return };
+    match ev {
+        GameEnded::Finished { title, exit, log } => {
+            if !exit.success {
+                dialog.open(Dialog::Notice {
+                    title: format!("{title} closed unexpectedly"),
+                    body: format!(
+                        "It stopped with {}. You're back in the library.\nIts log is in {}",
+                        exit.detail,
+                        log.display()
+                    ),
+                });
+            }
+        }
+        GameEnded::FailedToStart { title, reason } => {
+            dialog
+                .open(Dialog::Notice { title: format!("{title} couldn't start"), body: format!("Because {reason}.") });
+        }
+    }
+    // Packages may have changed while the game ran (updates, art): look again.
+    let roots = library.roots.clone();
+    *library = Library::scan(roots);
+    art.clear();
+}
+
+fn show_dialog(
+    mut commands: Commands,
+    mut dialog: ResMut<DialogState>,
+    mut scope: ResMut<ModalScope>,
+    fonts: Res<CouchFonts>,
+) {
+    if !dialog.dirty {
+        return;
+    }
+    dialog.dirty = false;
+    if let Some(e) = dialog.shown.take() {
+        commands.entity(e).despawn();
+        scope.0 = None;
+    }
+    let Some(d) = dialog.current.clone() else { return };
+    let (title, body, buttons): (String, String, Vec<(DialogButton, &str)>) = match d {
+        Dialog::Notice { title, body } => (title, body, vec![(DialogButton::Ok, "OK")]),
+        Dialog::ConfirmQuit => (
+            "Quit Couch Bonbon?".into(),
+            "You can start it again from the desktop.".into(),
+            vec![(DialogButton::Stay, "Stay"), (DialogButton::Quit, "Quit")],
+        ),
+    };
+    let button_nodes: Vec<_> = buttons
+        .into_iter()
+        .enumerate()
+        .map(|(i, (kind, label))| {
+            (
+                kind,
+                Focusable,
+                FocusOrder(i as i32),
+                Node { justify_content: JustifyContent::Center, min_width: px(260), ..item_node() },
+                BackgroundColor(theme::BG_ITEM),
+                children![text(label, theme::FONT_BODY, theme::TEXT)],
+            )
+        })
+        .collect();
+    let root = commands
+        .spawn((
+            GlobalZIndex(500),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.6)),
+            children![(
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(28),
+                    padding: UiRect::all(px(56)),
+                    width: px(1200),
+                    flex_shrink: 0.0,
+                    border_radius: BorderRadius::all(px(24)),
+                    ..default()
+                },
+                FitToScreen::default(),
+                BackgroundColor(theme::BG_PANEL),
+                children![
+                    bold_text(title, theme::FONT_TITLE, theme::TEXT, &fonts),
+                    text(body, theme::FONT_BODY, theme::TEXT_DIM),
+                    (
+                        Node {
+                            column_gap: px(24),
+                            justify_content: JustifyContent::Center,
+                            width: percent(100),
+                            ..default()
+                        },
+                        Children::spawn(SpawnIter(button_nodes.into_iter())),
+                    ),
+                ]
+            )],
+        ))
+        .id();
+    scope.0 = Some(root);
+    dialog.shown = Some(root);
+}
+
+fn show_running_card(
+    mut commands: Commands,
+    running: Res<Running>,
+    fonts: Res<CouchFonts>,
+    cards: Query<Entity, With<RunningCard>>,
+) {
+    if !running.is_changed() {
+        return;
+    }
+    for e in &cards {
+        commands.entity(e).despawn();
+    }
+    let Some(title) = running.title() else { return };
+    commands.spawn((
+        RunningCard,
+        GlobalZIndex(800),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(24),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.02, 0.02, 0.04, 0.92)),
+        children![
+            bold_text(format!("{title} is running"), theme::FONT_TITLE, theme::TEXT, &fonts),
+            text("Quit the game to come back here.", theme::FONT_BODY, theme::TEXT_DIM),
+        ],
+    ));
+}
+
+/// The settings menu stays closed while a dialog is up or a game runs.
+fn block_menu(
+    dialog: Res<DialogState>,
+    running: Res<Running>,
+    suspension: Res<InputSuspension>,
+    mut blocked: ResMut<MenuBlocked>,
+) {
+    let want = dialog.current.is_some() || running.0.is_some() || suspension.is_suspended();
+    if blocked.0 != want {
+        blocked.0 = want;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn badges_from_manifest() {
+        let m = Manifest::from_toml_str(
+            r#"[package]
+id = "org.t.g"
+version = "1.0.0"
+name = "G"
+runtime_version_req = "^0.1"
+[entrypoint]
+linux = "bin/g"
+[capabilities]
+players = { min = 1, max = 2 }
+supported_controllers = ["DualSense", "SwitchPro", "GenericGamepad"]
+save_namespace = "g"
+target_fps = 60
+"#,
+        )
+        .unwrap();
+        assert_eq!(badges(&m), ["60 FPS", "1\u{2013}2 Players", "DualSense \u{00B7} Switch Pro"]);
+    }
+
+    #[test]
+    fn initials_and_placeholders() {
+        assert_eq!(initials("Bonbon Rover"), "BR");
+        assert_eq!(initials("comfort"), "C");
+        assert_eq!(placeholder("a", true), placeholder("a", true));
+    }
+}

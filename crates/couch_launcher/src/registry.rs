@@ -22,9 +22,13 @@ pub enum Source {
 pub enum Status {
     Ready,
     /// Needs a different runtime contract than this launcher provides.
-    Incompatible { needs: String },
+    Incompatible {
+        needs: String,
+    },
     /// Can't be started: unreadable manifest, no entrypoint for this platform, missing exe.
-    Broken { reason: String },
+    Broken {
+        reason: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -143,7 +147,8 @@ pub fn scan(roots: &ScanRoots) -> Vec<GameEntry> {
         match kept.iter().position(|k| k.id == entry.id) {
             None => kept.push(entry),
             Some(i) => {
-                let (winner, loser) = if prefer(&entry, &kept[i]) { (entry, kept[i].clone()) } else { (kept[i].clone(), entry) };
+                let (winner, loser) =
+                    if prefer(&entry, &kept[i]) { (entry, kept[i].clone()) } else { (kept[i].clone(), entry) };
                 let mut winner = winner;
                 winner.warnings.push(format!(
                     "{}: two copies found; using {} and ignoring {}",
@@ -160,11 +165,7 @@ pub fn scan(roots: &ScanRoots) -> Vec<GameEntry> {
 
 fn prefer(a: &GameEntry, b: &GameEntry) -> bool {
     let rank = |e: &GameEntry| {
-        (
-            e.is_ready(),
-            e.package.as_ref().map(|p| p.manifest.package.version.clone()),
-            e.source == Source::User,
-        )
+        (e.is_ready(), e.package.as_ref().map(|p| p.manifest.package.version.clone()), e.source == Source::User)
     };
     rank(a) > rank(b)
 }

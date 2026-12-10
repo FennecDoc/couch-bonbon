@@ -48,6 +48,26 @@ fn check(config: &CouchAppConfig, boot: &Boot) -> (String, bool) {
         r.check(false, format!("startup warning: {w}"));
     }
 
+    if let Some(l) = &boot.session.launch {
+        // Started by the launcher: the context must point at this package, with plain paths.
+        let verbatim: Vec<String> = [&l.package_dir, &l.comfort_path, &l.save_dir]
+            .iter()
+            .map(|p| p.display().to_string())
+            .filter(|p| p.starts_with(r"\\?\"))
+            .collect();
+        let same_package = boot.package.package.as_ref().is_some_and(|p| p.manifest.package.id == l.package_id);
+        r.check(
+            same_package && verbatim.is_empty(),
+            format!(
+                "started by the launcher (contract {}, package {}, saves in {}){}",
+                l.contract_version,
+                l.package_id,
+                l.save_dir.display(),
+                if verbatim.is_empty() { String::new() } else { format!("; verbatim paths: {verbatim:?}") }
+            ),
+        );
+    }
+
     match &boot.package.package {
         Some(p) => {
             r.check(
@@ -75,6 +95,9 @@ fn check(config: &CouchAppConfig, boot: &Boot) -> (String, bool) {
                     root.display()
                 ),
             );
+        }
+        None if config.required_assets.is_empty() && boot.package.package.is_some() => {
+            r.check(true, "no assets needed (package has no assets folder)".into())
         }
         None => r.check(false, "no package asset folder".into()),
     }

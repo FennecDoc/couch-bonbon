@@ -218,7 +218,8 @@ impl ComfortSettings {
     /// Keys in the existing file that this version doesn't know (written by a newer
     /// launcher or game) are kept, so older binaries don't erase newer settings.
     pub fn save(&self, path: &Path) -> Result<(), ContractError> {
-        let ours: toml::Table = toml::Table::try_from(self.clone().clamped()).expect("ComfortSettings always serialises");
+        let ours: toml::Table =
+            toml::Table::try_from(self.clone().clamped()).expect("ComfortSettings always serialises");
         let merged = match fs::read_to_string(path).ok().and_then(|t| t.parse::<toml::Table>().ok()) {
             Some(mut existing) => {
                 merge_tables(&mut existing, ours);

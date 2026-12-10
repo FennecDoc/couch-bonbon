@@ -84,6 +84,39 @@ impl RunningGame {
     }
 }
 
+/// Where the launcher keeps game logs: `<launcher logs>/games/<id>-last.log`.
+pub fn game_log_path(launcher_logs: &Path, package_id: &str) -> PathBuf {
+    launcher_logs.join("games").join(format!("{package_id}-last.log"))
+}
+
+/// Build the launch for a ready package: launch contract, working dir, log file.
+pub fn spec_for(
+    package: &couch_contract::Package,
+    paths: &couch_contract::CouchPaths,
+    comfort_path: &Path,
+    monitor: Option<String>,
+    launcher_logs: &Path,
+) -> Option<LaunchSpec> {
+    let exe = package.executable()?;
+    let m = &package.manifest;
+    Some(LaunchSpec {
+        exe,
+        args: Vec::new(),
+        working_dir: package.root.clone(),
+        context: LaunchContext {
+            contract_version: couch_contract::CONTRACT_VERSION,
+            package_id: m.package.id.clone(),
+            package_dir: package.root.clone(),
+            comfort_path: comfort_path.to_path_buf(),
+            save_dir: paths.save_dir(&m.capabilities.save_namespace),
+            monitor,
+            launcher_pid: Some(std::process::id()),
+        },
+        log_path: game_log_path(launcher_logs, &m.package.id),
+        extra_env: Vec::new(),
+    })
+}
+
 /// Parse `COUCH_CHILD_ENV`.
 pub fn parse_child_env(s: &str) -> Vec<(String, String)> {
     s.split(';')
@@ -262,9 +295,6 @@ mod tests {
 
     #[test]
     fn child_env_parsing() {
-        assert_eq!(
-            parse_child_env("A=1; B=x=y;;=bad"),
-            vec![("A".into(), "1".into()), ("B".into(), "x=y".into())]
-        );
+        assert_eq!(parse_child_env("A=1; B=x=y;;=bad"), vec![("A".into(), "1".into()), ("B".into(), "x=y".into())]);
     }
 }

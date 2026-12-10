@@ -8,6 +8,10 @@
 //!   read-only, runs it (needs a display) and checks that every asset loaded from inside
 //!   the package and that nothing was written outside the temporary data home.
 //!   `--negative` deletes one asset first and expects the check to catch it.
+//! - `bundle [--target <triple>] [--debug]` packages every game and assembles
+//!   `dist/couch_bonbon/` (the launcher plus `games/<app>/`).
+//! - `check-bundle <bundle_dir>` runs the launcher's `--self-check` and `--check-launch`
+//!   (starts every game through the launcher's real supervisor) with a temporary data home.
 
 use std::{
     collections::BTreeMap,
@@ -27,6 +31,8 @@ fn main() -> ExitCode {
         Some("package") => package(&args[1..]),
         Some("self-check") => self_check(&args[1..]),
         Some("smoke") => smoke(&args[1..]),
+        Some("bundle") => bundle(&args[1..]),
+        Some("check-bundle") => check_bundle(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -41,7 +47,13 @@ fn main() -> ExitCode {
 const USAGE: &str = "usage:
   cargo xtask package <app> [--target <triple>] [--debug]
   cargo xtask self-check <package_dir>
-  cargo xtask smoke <package_dir> [--negative]";
+  cargo xtask smoke <package_dir> [--negative]
+  cargo xtask bundle [--target <triple>] [--debug]
+  cargo xtask check-bundle <bundle_dir>";
+
+/// Apps that are game packages (have `package/manifest.toml`), in library order.
+const GAMES: &[&str] = &["bonbon_rover", "comfort_lab"];
+const LAUNCHER: &str = "couch_launcher";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
@@ -153,7 +165,10 @@ fn package(args: &[String]) -> Result<()> {
     let dest_exe = entry.split(['/', '\\']).fold(out.clone(), |acc, c| acc.join(c));
     fs::create_dir_all(dest_exe.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::copy(&exe, &dest_exe).map_err(|e| format!("{}: {e}", exe.display()))?;
-    copy_dir(&app_dir.join("assets"), &out.join("assets"))?;
+    let assets = app_dir.join("assets");
+    if assets.is_dir() {
+        copy_dir(&assets, &out.join("assets"))?;
+    }
     let metadata = app_dir.join("package").join("metadata");
     if metadata.is_dir() {
         copy_dir(&metadata, &out.join("metadata"))?;
@@ -179,6 +194,91 @@ fn package(args: &[String]) -> Result<()> {
         files.len(),
         bytes as f64 / 1e6
     );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------
+// bundle
+
+fn bundle(args: &[String]) -> Result<()> {
+    let target = flag_value(args, "--target");
+    let debug = args.iter().any(|a| a == "--debug");
+    let root = workspace_root();
+    let mut pass: Vec<String> = Vec::new();
+    if let Some(t) = &target {
+        pass.extend(["--target".into(), t.clone()]);
+    }
+    if debug {
+        pass.push("--debug".into());
+    }
+    for game in GAMES {
+        let mut a = vec![game.to_string()];
+        a.extend(pass.iter().cloned());
+        package(&a)?;
+    }
+
+    let mut cmd = Command::new(env!("CARGO"));
+    cmd.current_dir(&root).args(["build", "-p", LAUNCHER]);
+    if !debug {
+        cmd.arg("--release");
+    }
+    if let Some(t) = &target {
+        cmd.args(["--target", t]);
+    }
+    run(&mut cmd)?;
+    let windows = match &target {
+        Some(t) => t.contains("windows"),
+        None => cfg!(windows),
+    };
+    let mut bin_dir = root.join("target");
+    if let Some(t) = &target {
+        bin_dir.push(t);
+    }
+    bin_dir.push(if debug { "debug" } else { "release" });
+    let exe_name = if windows { format!("{LAUNCHER}.exe") } else { LAUNCHER.to_string() };
+
+    let out = root.join("dist").join("couch_bonbon");
+    if out.exists() {
+        fs::remove_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    }
+    fs::create_dir_all(out.join("games")).map_err(|e| e.to_string())?;
+    fs::copy(bin_dir.join(&exe_name), out.join(&exe_name)).map_err(|e| format!("{exe_name}: {e}"))?;
+    for game in GAMES {
+        copy_dir(&root.join("dist").join("packages").join(game), &out.join("games").join(game))?;
+    }
+    fs::write(
+        out.join("README.txt"),
+        format!(
+            "Couch Bonbon\r\n\r\nStart {exe_name}. Games live in the games folder; more can be added to the\r\n\
+             packages folder in your Couch Bonbon data folder (see the settings menu, System panel).\r\n"
+        ),
+    )
+    .map_err(|e| e.to_string())?;
+    let mut files = Vec::new();
+    files_under(&out, &mut files);
+    let bytes: u64 = files.iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+    println!("bundle -> {} ({} files, {:.1} MB)", out.display(), files.len(), bytes as f64 / 1e6);
+    Ok(())
+}
+
+fn check_bundle(args: &[String]) -> Result<()> {
+    let dir = std::path::absolute(PathBuf::from(args.first().ok_or(USAGE)?)).map_err(|e| e.to_string())?;
+    let exe = [LAUNCHER.to_string(), format!("{LAUNCHER}.exe")]
+        .iter()
+        .map(|n| dir.join(n))
+        .find(|p| p.is_file())
+        .ok_or_else(|| format!("no {LAUNCHER} in {}", dir.display()))?;
+    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let (home, cwd) = (tmp.path().join("home"), tmp.path().join("cwd"));
+    fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
+    let before = snapshot(&dir, &home);
+    run(clean_command(&exe, &home, &cwd).arg("--self-check"))?;
+    run(clean_command(&exe, &home, &cwd).arg("--check-launch"))?;
+    // Games and launcher write only to the data home, never into the bundle.
+    if snapshot(&dir, &home) != before {
+        return Err(format!("files inside {} changed during the check", dir.display()));
+    }
+    println!("bundle check passed");
     Ok(())
 }
 

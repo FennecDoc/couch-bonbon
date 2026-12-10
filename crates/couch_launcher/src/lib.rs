@@ -4,6 +4,8 @@
 //! The process-level parts ([`registry`], [`supervisor`], [`state`]) have no Bevy
 //! dependency and are tested on their own; [`app`] is the Bevy front end.
 
+pub mod app;
+pub mod checks;
 pub mod registry;
 pub mod state;
 pub mod supervisor;
