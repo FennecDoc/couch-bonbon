@@ -59,7 +59,7 @@ fn setup_scene(
     commands.spawn((Camera3d::default(), base, MainCamera { base }, Tonemapping::TonyMcMapface, Bloom::NATURAL));
 
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(400.0, 400.0))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(0.18, 0.2, 0.26),
             perceptual_roughness: 0.9,

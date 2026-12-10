@@ -1,5 +1,10 @@
 // Couch Bonbon comfort pass: runs after the UI pass, so it affects the whole frame.
-#import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput
+// Plain WGSL (no imports): the fragment input matches Bevy's fullscreen vertex shader output.
+
+struct FullscreenVertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+}
 
 @group(0) @binding(0) var screen_texture: texture_2d<f32>;
 @group(0) @binding(1) var texture_sampler: sampler;
@@ -22,21 +27,14 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     return select(hi, lo, c <= vec3<f32>(0.04045));
 }
 
-@fragment
-fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let src = textureSample(screen_texture, texture_sampler, in.uv);
+// Apply the comfort adjustments to a display-encoded (sRGB) colour.
+fn adjust(d_in: vec3<f32>) -> vec3<f32> {
     let gamma = comfort.params.x;
     let cap = comfort.params.y;
     let dim = comfort.params.z;
     let warm = comfort.params.w;
 
-    // Work in display (sRGB-encoded) space so the controls behave like a TV's.
-#ifdef ENCODED_SRGB
-    var d = clamp(src.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-#else
-    var d = linear_to_srgb(clamp(src.rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
-#endif
-    d = pow(d, vec3<f32>(1.0 / gamma));
+    var d = pow(clamp(d_in, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / gamma));
     // Blue-light reduction: attenuate blue strongly and green slightly (warm shift).
     d = d * vec3<f32>(1.0, 1.0 - 0.18 * warm, 1.0 - 0.65 * warm);
     // Night dimming: uniform scale.
@@ -46,9 +44,20 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if (m > cap) {
         d = d * (cap / m);
     }
-#ifdef ENCODED_SRGB
-    return vec4<f32>(d, src.a);
-#else
+    return d;
+}
+
+// Main texture holds linear values (Rgba8UnormSrgb / Rgba16Float).
+@fragment
+fn fragment_linear(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let src = textureSample(screen_texture, texture_sampler, in.uv);
+    let d = adjust(linear_to_srgb(clamp(src.rgb, vec3<f32>(0.0), vec3<f32>(1.0))));
     return vec4<f32>(srgb_to_linear(d), src.a);
-#endif
+}
+
+// Main texture holds sRGB-encoded values (Rgba8Unorm with sRGB compositing).
+@fragment
+fn fragment_encoded(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let src = textureSample(screen_texture, texture_sampler, in.uv);
+    return vec4<f32>(adjust(src.rgb), src.a);
 }

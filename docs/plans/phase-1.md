@@ -51,3 +51,22 @@ Simple 3D scene (lit primitives, bright emissive objects) + right-side comfort p
 - gilrs on Windows: DualSense/Switch Pro detection & positional mapping (Steam Input may present pads as Xbox).
 - Post-process after UI in Bevy 0.20 render graph.
 - Lavapipe screenshots ≠ real GPU perf.
+
+## Status (build side) — complete, awaiting hardware sign-off
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 30 tests pass (contract 18, core 12) |
+| `cargo clippy --workspace --all-targets`, `cargo fmt --check` | clean |
+| Windows target (`cargo check --target x86_64-pc-windows-gnu`, full Bevy cross-build of a spike) | compiles; **not run on Windows** — needs owner test |
+| Headless render (Xvfb + lavapipe) | 3D scene, UI, glyphs render — see `docs/screenshots/phase-1/` |
+| Comfort pass covers UI | pixel check on the menu title (UI-only): mean blue 93 → 20, peak 740 → 320 with night dim 40% + blue-light 100% |
+| Borderless fullscreen at 3840×2160 | window fills monitor, UI scale 2.0 (layout identical to 1080p) |
+| End-to-end via debug keyboard | Pause → navigate to Night dimming → adjust ×4 → value 0.20 persisted to `comfort.toml` |
+| Gamepads | **untested** (no hardware): family detection, positional mapping on Switch Pro, hot-plug |
+
+Deviations from the plan:
+- Font: Atkinson Hyperlegible taken from the Ubuntu package (`fonts-atkinson-hyperlegible`, OFL-1.1) because GitHub downloads are blocked in the build environment. It replaces Bevy's default font handle, so all text uses it.
+- The comfort shader is import-free WGSL with two entry points (linear vs sRGB-encoded main texture); Bevy 0.20 does not preprocess `#import` in `.wgsl`.
+- Initial focus uses `DefaultFocus` / `FocusOrder` components.
+- Diagnostics also writes `<save_dir>/logs/couch.log`; `COUCH_AUTOSHOT` enables headless screenshots.

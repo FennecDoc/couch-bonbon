@@ -128,14 +128,14 @@ struct ComfortPipeline {
 impl ComfortPipeline {
     fn queue(&self, cache: &PipelineCache, format: TextureFormat) -> CachedRenderPipelineId {
         // `Rgba8Unorm` main textures hold sRGB-encoded values (sRGB compositing space).
-        let shader_defs = if format == TextureFormat::Rgba8Unorm { vec!["ENCODED_SRGB".into()] } else { vec![] };
+        let entry_point = if format == TextureFormat::Rgba8Unorm { "fragment_encoded" } else { "fragment_linear" };
         cache.queue_render_pipeline(RenderPipelineDescriptor {
             label: Some(format!("couch_comfort_pipeline_{format:?}").into()),
             layout: vec![self.layout.clone()],
             vertex: self.vertex.clone(),
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
-                shader_defs,
+                entry_point: Some(entry_point.into()),
                 targets: vec![Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL })],
                 ..default()
             }),
