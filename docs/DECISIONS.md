@@ -130,3 +130,10 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Date:** 2026-12-10.
 - **Decision:** The owner approved Phase 4 (packaging, compatibility, release) and it was merged into `main` after CI passed on the final commit. D-026's build defaults stand unless the owner vetoes them.
 - **Consequence:** Combined hardware testing of Phases 1–4 is next (`docs/Phase-4-Digest.pdf`, D-024); fixes from it follow before the next phase.
+
+## D-028 Phase 5 plan approved: close a frozen game from the controller; 2D example game
+- **Date:** 2026-12-10.
+- **Decision:** The owner approved `docs/plans/phase-5.md` with both proposed defaults:
+  - Holding Select + Pause for 3 seconds closes a game only when it has stopped drawing for 2 seconds (a game thread in `couch_core` watches for it). Healthy games ignore the hold. **Replaces D-004** (keyboard only) and D-014's force-kill line.
+  - The launcher-side backup (for a game whose whole process is stuck) waits for the hardware test, which shows whether the launcher gets controller input in the background on Windows.
+  - Firefly Meadow, an original 2D co-op game, ships in the release zip.

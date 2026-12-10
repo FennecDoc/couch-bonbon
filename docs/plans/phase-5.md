@@ -5,7 +5,7 @@ the hardware test (D-024). Two items: (1) close a frozen game with the controlle
 (2) a small original 2D game, because the spec promises 2D and 3D games and both current games are 3D.
 
 ## Status
-Plan only — awaiting owner approval. Nothing built yet.
+Plan approved (D-028); building.
 
 ## Exit criteria
 Build side:
