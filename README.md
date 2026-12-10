@@ -5,6 +5,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 - Specification: [`docs/SPEC.md`](docs/SPEC.md)
 - Decisions (override the spec): [`docs/DECISIONS.md`](docs/DECISIONS.md)
 - Phase plans: [`docs/plans/`](docs/plans/)
+- Phase 1 digest and test checklist: [`docs/Phase-1-Digest.pdf`](docs/Phase-1-Digest.pdf)
 
 ## Workspace
 

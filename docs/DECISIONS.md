@@ -62,3 +62,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 ## D-014 Deferred
 - CPU/GPU temperature telemetry (platform-specific).
 - Gamepad-driven force-kill of a hung game (see D-004).
+
+## D-015 Phase 1 approved pending hardware test
+- **Date:** 2026-12-10.
+- **Decision:** The owner approved Phase 1 before testing on Windows. Fixes found in hardware testing (checklist in `docs/Phase-1-Digest.pdf`) are carried into Phase 2 rather than reopening Phase 1.
