@@ -15,8 +15,8 @@ pub use comfort::{
     ComfortFlags, ComfortSettings, DisplaySettings, GlyphStyle, InputSettings, PresentModePref, ResponseCurve,
 };
 pub use error::ContractError;
-pub use launch::LaunchContext;
-pub use manifest::{Manifest, Package, find_package_root};
+pub use launch::{LAUNCH_REFUSED_EXIT, LaunchContext};
+pub use manifest::{Manifest, Mismatch, Package, find_package_root, mismatch};
 pub use paths::CouchPaths;
 
 /// Version of this contract. Bump the minor version (while 0.x) on any breaking change

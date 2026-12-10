@@ -90,6 +90,25 @@ pub fn game_log_path(launcher_logs: &Path, package_id: &str) -> PathBuf {
     launcher_logs.join("games").join(format!("{package_id}-last.log"))
 }
 
+/// Last check just before starting, in case the package changed on disk since the
+/// library scan (defence in depth: the library should not offer such a game at all).
+/// Re-reads the manifest, checks it fits this launcher's contract and that the
+/// program file is there. Errors are user-facing reasons.
+pub fn preflight(package: &couch_contract::Package) -> Result<couch_contract::Package, String> {
+    let fresh = couch_contract::Package::load(&package.root).map_err(|e| format!("its package can't be read ({e})"))?;
+    if let Err(m) = fresh.manifest.compatibility(&couch_contract::CONTRACT_VERSION) {
+        return Err(match m {
+            couch_contract::Mismatch::NeedsNewer => "it needs a newer Couch Bonbon".into(),
+            couch_contract::Mismatch::NeedsOlder => "it was made for an older Couch Bonbon".into(),
+        });
+    }
+    match fresh.executable() {
+        Some(exe) if exe.is_file() => Ok(fresh),
+        Some(exe) => Err(format!("the program file is missing ({})", exe.display())),
+        None => Err("no version for this computer".into()),
+    }
+}
+
 /// Build the launch for a ready package: launch contract, working dir, log file.
 pub fn spec_for(
     package: &couch_contract::Package,

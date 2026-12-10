@@ -2411,6 +2411,7 @@ dependencies = [
  "couch_archive",
  "couch_contract",
  "couch_core",
+ "semver",
  "serde",
  "tempfile",
  "toml",

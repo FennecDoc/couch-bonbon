@@ -127,8 +127,15 @@ fn start_game(
     if let Err(e) = comfort.settings.save(&session.comfort_path) {
         warn!("could not save comfort settings before launch: {e}");
     }
+    let package = match supervisor::preflight(package) {
+        Ok(p) => p,
+        Err(reason) => {
+            ended.write(GameEnded::FailedToStart { title, reason });
+            return;
+        }
+    };
     let monitor = display.monitor_name.clone();
-    let Some(mut spec) = supervisor::spec_for(package, &data.paths, &session.comfort_path, monitor, &session.logs_dir)
+    let Some(mut spec) = supervisor::spec_for(&package, &data.paths, &session.comfort_path, monitor, &session.logs_dir)
     else {
         ended.write(GameEnded::FailedToStart { title, reason: "no version for this computer".into() });
         return;

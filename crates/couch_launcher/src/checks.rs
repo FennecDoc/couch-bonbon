@@ -123,6 +123,28 @@ pub fn check_launch() -> i32 {
             ),
         );
     }
+    // A game handed a launch contract it wasn't built for must refuse with its own exit
+    // code and say why, and the launcher must show that as "refused to start".
+    if let Some(package) = games.first().and_then(|g| g.package.as_ref())
+        && let Some(mut spec) = supervisor::spec_for(package, &paths, &comfort, None, &logs)
+    {
+        spec.args.push("--self-check".into());
+        spec.context.contract_version = semver::Version::new(0, 99, 0);
+        spec.log_path = spec.log_path.with_file_name("refused-launch-last.log");
+        let exit = supervisor::launch(&spec, || {}).ok().and_then(|g| g.wait(Duration::from_secs(180)));
+        let log = std::fs::read_to_string(&spec.log_path).unwrap_or_default();
+        match exit {
+            Some(exit) => {
+                let what = crash::what_happened(&exit, &log);
+                println!("       | notice would say: {what}");
+                r.check(
+                    exit.code == Some(couch_contract::LAUNCH_REFUSED_EXIT) && what.starts_with("It refused to start"),
+                    format!("incompatible launch contract refused ({})", exit.detail),
+                );
+            }
+            None => r.check(false, "incompatible launch contract: the game did not finish"),
+        }
+    }
     // A game that panics must come back with its panic message for the recovery notice:
     // Comfort Lab's crash test, through the real supervisor (no window: it panics at once).
     if let Some(package) = games.iter().find(|g| g.id == CRASH_TEST_GAME).and_then(|g| g.package.as_ref())
@@ -153,7 +175,7 @@ pub const CRASH_TEST_GAME: &str = "org.couchbonbon.comfort_lab";
 fn describe(status: &Status) -> String {
     match status {
         Status::Ready => "ready".into(),
-        Status::Incompatible { needs } => format!("incompatible (needs runtime {needs})"),
+        Status::Incompatible { needs, .. } => format!("incompatible (needs runtime {needs})"),
         Status::Broken { reason } => format!("broken ({reason})"),
         Status::Unpacking => "not unpacked yet".into(),
     }

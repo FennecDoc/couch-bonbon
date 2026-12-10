@@ -174,10 +174,41 @@ impl Manifest {
         }
     }
 
+    /// Why this package can't run against `contract`, or `Ok` if it can.
+    pub fn compatibility(&self, contract: &Version) -> Result<(), Mismatch> {
+        if self.is_compatible_with(contract) {
+            Ok(())
+        } else {
+            Err(mismatch(&self.package.runtime_version_req, contract))
+        }
+    }
+
     /// Entrypoint for the platform this code was compiled for.
     pub fn entrypoint_for_current_platform(&self) -> Option<&str> {
         if cfg!(windows) { self.entrypoint.windows.as_deref() } else { self.entrypoint.linux.as_deref() }
     }
+}
+
+/// Which way a version requirement misses a contract version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mismatch {
+    /// The package needs a newer launcher/runtime than this one.
+    NeedsNewer,
+    /// The package was made for an older launcher/runtime.
+    NeedsOlder,
+}
+
+/// For a requirement that doesn't match `v`: if any of its lower bounds is above `v`, the
+/// package needs something newer; otherwise its upper bound excludes `v` (made for older).
+pub fn mismatch(req: &VersionReq, v: &Version) -> Mismatch {
+    use semver::Op;
+    let base = Version::new(v.major, v.minor, v.patch);
+    let newer = req.comparators.iter().any(|c| {
+        let has_lower = matches!(c.op, Op::Exact | Op::Greater | Op::GreaterEq | Op::Tilde | Op::Caret | Op::Wildcard);
+        let lower = Version::new(c.major, c.minor.unwrap_or(0), c.patch.unwrap_or(0));
+        has_lower && (lower > base || (c.op == Op::Greater && lower == base))
+    });
+    if newer { Mismatch::NeedsNewer } else { Mismatch::NeedsOlder }
 }
 
 /// A manifest together with the directory it was loaded from.
@@ -348,5 +379,35 @@ target_fps = 60
         let missing = pkg.missing_files();
         assert!(missing.contains(&"metadata/cover_hero.png".to_string()));
         assert_eq!(missing.iter().any(|m| m.starts_with("bin/")), cfg!(windows));
+    }
+
+    #[test]
+    fn version_matrix() {
+        use Mismatch::*;
+        let cases: &[(&str, &str, Option<Mismatch>)] = &[
+            ("^0.1", "0.1.0", None),
+            (">=0.1, <0.2", "0.1.7", None),
+            ("=0.1.0", "0.1.0", None),
+            ("^0.1.0-alpha.1", "0.1.0", None),
+            ("^0.2", "0.1.0", Some(NeedsNewer)),
+            ("^1", "0.9.0", Some(NeedsNewer)),
+            (">0.1.0", "0.1.0", Some(NeedsNewer)),
+            ("^0.1", "0.2.0", Some(NeedsOlder)),
+            ("=0.1.0", "0.1.1", Some(NeedsOlder)),
+            (">=0.1, <0.2", "0.2.0", Some(NeedsOlder)),
+            ("<0.1", "0.1.0", Some(NeedsOlder)),
+        ];
+        for (req, v, want) in cases {
+            let req = VersionReq::parse(req).unwrap();
+            let v = Version::parse(v).unwrap();
+            let got = if req.matches(&v) { None } else { Some(mismatch(&req, &v)) };
+            assert_eq!(got, *want, "{req} vs {v}");
+        }
+    }
+
+    #[test]
+    fn unparseable_requirement_is_a_manifest_error() {
+        let text = include_str!("../../../apps/comfort_lab/package/manifest.toml").replace("^0.1", "not a version");
+        assert!(Manifest::from_toml_str(&text).is_err());
     }
 }

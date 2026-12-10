@@ -231,7 +231,8 @@ fn card(library: &Library, entry: usize, row: Row, position: usize, size: f32, d
     let art = ArtSlot::new(icon, placeholder(&e.id, false)).tinted(if ready { Color::WHITE } else { GREYED });
     let badge = match &e.status {
         Status::Ready => None,
-        Status::Incompatible { .. } => Some("Needs update"),
+        Status::Incompatible { newer: true, .. } => Some("Needs update"),
+        Status::Incompatible { newer: false, .. } => Some("Too old"),
         Status::Broken { .. } => Some("Can't start"),
         Status::Unpacking => Some("Getting ready\u{2026}"),
     };

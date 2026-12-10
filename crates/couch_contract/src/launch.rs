@@ -12,6 +12,9 @@ use crate::error::ContractError;
 
 pub const LAUNCH_ENV: &str = "COUCH_LAUNCH";
 
+/// Exit code of a game that refuses a launch context it can't accept (sysexits EX_CONFIG).
+pub const LAUNCH_REFUSED_EXIT: i32 = 78;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LaunchContext {
     /// Contract version of the launcher that started this game.
@@ -35,9 +38,13 @@ impl LaunchContext {
     }
 
     pub fn from_env_value(s: &str) -> Result<Self, ContractError> {
+        Self::from_env_value_for(s, &crate::CONTRACT_VERSION)
+    }
+
+    /// As [`Self::from_env_value`], checked against `ours` instead of this build's contract.
+    pub fn from_env_value_for(s: &str, ours: &semver::Version) -> Result<Self, ContractError> {
         let ctx: Self = serde_json::from_str(s).map_err(|e| ContractError::InvalidLaunch(e.to_string()))?;
         // Same major (or same minor while 0.x) as this build of the contract.
-        let ours = &crate::CONTRACT_VERSION;
         let theirs = &ctx.contract_version;
         let compatible =
             if ours.major == 0 { theirs.major == 0 && theirs.minor == ours.minor } else { theirs.major == ours.major };
@@ -88,5 +95,14 @@ mod tests {
     #[test]
     fn rejects_garbage() {
         assert!(LaunchContext::from_env_value("{nope").is_err());
+    }
+
+    #[test]
+    fn a_game_built_for_another_contract_refuses() {
+        let c = ctx();
+        let newer_game = semver::Version::new(0, 2, 0);
+        assert!(LaunchContext::from_env_value_for(&c.to_env_value(), &newer_game).is_err());
+        let same_minor = semver::Version::new(0, 1, 9);
+        assert!(LaunchContext::from_env_value_for(&c.to_env_value(), &same_minor).is_ok());
     }
 }
