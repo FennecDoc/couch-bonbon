@@ -145,6 +145,11 @@ fn unpack_in_background(
     let (tx, rx) = std::sync::mpsc::channel();
     let wake = proxy.map(|p| (**p).clone());
     let spawned = std::thread::Builder::new().name("unpack".into()).spawn(move || {
+        // Debug builds only: hold the "Getting ready…" state long enough to see it.
+        #[cfg(debug_assertions)]
+        if let Some(secs) = std::env::var("COUCH_UNPACK_DELAY_SECS").ok().and_then(|v| v.parse::<f32>().ok()) {
+            std::thread::sleep(std::time::Duration::from_secs_f32(secs.clamp(0.0, 60.0)));
+        }
         let n = crate::unpack::process(&roots, &unpacked, &couch_archive::Limits::default());
         let _ = tx.send(n);
         if let Some(p) = wake {

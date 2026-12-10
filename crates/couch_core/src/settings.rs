@@ -55,10 +55,7 @@ pub(crate) fn boot(compiled_namespace: &str) -> Boot {
         // A launcher started us with a context we can't accept (another contract version,
         // or garbage): refuse at once, before any window, so the launcher reports it.
         Err(e) => {
-            eprintln!(
-                "couch: launch refused: {e}. This game was built for Couch Bonbon contract {}.",
-                couch_contract::CONTRACT_VERSION
-            );
+            eprintln!("couch: launch refused: {e}");
             std::process::exit(couch_contract::LAUNCH_REFUSED_EXIT);
         }
     };

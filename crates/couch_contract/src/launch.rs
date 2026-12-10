@@ -49,7 +49,7 @@ impl LaunchContext {
         let compatible =
             if ours.major == 0 { theirs.major == 0 && theirs.minor == ours.minor } else { theirs.major == ours.major };
         if !compatible {
-            return Err(ContractError::Incompatible { required: ours.to_string(), provided: theirs.to_string() });
+            return Err(ContractError::LaunchMismatch { launcher: theirs.to_string(), game: ours.to_string() });
         }
         Ok(ctx)
     }
@@ -101,7 +101,11 @@ mod tests {
     fn a_game_built_for_another_contract_refuses() {
         let c = ctx();
         let newer_game = semver::Version::new(0, 2, 0);
-        assert!(LaunchContext::from_env_value_for(&c.to_env_value(), &newer_game).is_err());
+        let err = LaunchContext::from_env_value_for(&c.to_env_value(), &newer_game).unwrap_err().to_string();
+        assert_eq!(
+            err,
+            format!("the launcher uses contract {}, but this game was built for contract 0.2.0", c.contract_version)
+        );
         let same_minor = semver::Version::new(0, 1, 9);
         assert!(LaunchContext::from_env_value_for(&c.to_env_value(), &same_minor).is_ok());
     }

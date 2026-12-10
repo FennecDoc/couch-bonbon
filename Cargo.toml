@@ -44,3 +44,6 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 1
+# Phase 4 size trim: drop the symbol table (about a third of each Linux program). Panic
+# messages and their file:line stay; only function names in backtraces are lost.
+strip = "symbols"

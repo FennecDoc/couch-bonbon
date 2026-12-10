@@ -64,7 +64,18 @@ jobs:
           Expand-Archive -Path $zip.FullName -DestinationPath $dest -Force
           cargo xtask check-bundle (Join-Path $dest "couch_bonbon")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pack Comfort Lab as a .couch file (for the .couch test on the laptop)
+        run: |
+          cargo run -q -p cargo-couch -- couch pack -p comfort_lab --out dist/couch-files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo run -q -p cargo-couch -- couch check (Get-ChildItem dist/couch-files/*.couch | Select-Object -First 1).FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: couch-bonbon-windows-x64
           path: dist/couch_bonbon/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: couch-files
+          path: dist/couch-files/

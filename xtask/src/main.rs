@@ -195,19 +195,55 @@ fn bundle(args: &[String]) -> Result<()> {
     for game in GAMES {
         copy_dir(&root.join("dist").join("packages").join(game), &out.join("games").join(game))?;
     }
-    fs::write(
-        out.join("README.txt"),
-        format!(
-            "Couch Bonbon\r\n\r\nStart {exe_name}. Games live in the games folder; more can be added to the\r\n\
-             packages folder in your Couch Bonbon data folder (see the settings menu, System panel).\r\n"
-        ),
-    )
-    .map_err(|e| e.to_string())?;
+    fs::write(out.join("README.txt"), readme_txt(&exe_name).replace('\n', "\r\n")).map_err(|e| e.to_string())?;
     let mut files = Vec::new();
     files_under(&out, &mut files);
     let bytes: u64 = files.iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
     println!("bundle -> {} ({} files, {:.1} MB)", out.display(), files.len(), bytes as f64 / 1e6);
     Ok(())
+}
+
+/// The README.txt that ships next to the launcher (Windows line endings added by the caller).
+fn readme_txt(exe: &str) -> String {
+    format!(
+        "Couch Bonbon
+============
+
+Start
+-----
+1. Keep this folder together (the launcher and the games folder belong side by side).
+2. Double-click {exe}. It opens fullscreen on the main display.
+   Use a controller: Left/Right pick a game, the bottom button (Cross / B / A) plays it,
+   Options / + opens the settings menu, the right button (Circle / A / B) quits.
+
+\"Windows protected your PC\"
+---------------------------
+These programs are not signed, so Windows SmartScreen may warn the first time.
+Click \"More info\", then \"Run anyway\". Antivirus may also scan them once, which can
+make the first start slow.
+
+More games
+----------
+Put a game's .couch file (or its unpacked folder) in
+    %APPDATA%\\couch_bonbon\\packages\\
+The launcher prepares .couch files by itself; they show as \"Getting ready\" for a moment.
+Damaged files and games made for another version of Couch Bonbon are shown greyed out
+with the reason.
+
+If something goes wrong
+-----------------------
+If a game crashes, the launcher comes back and says what happened.
+Logs:
+    %APPDATA%\\couch_bonbon\\saves\\launcher\\logs\\         the launcher (couch.log, panic.log)
+    %APPDATA%\\couch_bonbon\\saves\\launcher\\logs\\games\\   each game's last run
+Settings: %APPDATA%\\couch_bonbon\\config\\comfort.toml
+Prepared .couch games: %LOCALAPPDATA%\\couch_bonbon\\unpacked\\ (safe to delete)
+
+Checks without a TV (PowerShell, in this folder):
+    .\\{exe} --self-check > check.txt
+    .\\{exe} --check-launch > check.txt
+"
+    )
 }
 
 fn check_bundle(args: &[String]) -> Result<()> {
@@ -508,5 +544,18 @@ fn smoke(args: &[String]) -> Result<()> {
         Ok(())
     } else {
         Err(format!("smoke test failed:\n  {}", problems.join("\n  ")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn readme_txt_reads_well() {
+        let t = super::readme_txt("couch_launcher.exe");
+        println!("{t}");
+        assert!(t.contains(r"%APPDATA%\couch_bonbon\packages\"));
+        assert!(t.contains(r#""More info", then "Run anyway""#));
+        assert!(t.contains(r".\couch_launcher.exe --check-launch"));
+        assert!(!t.contains(r"\\"));
     }
 }

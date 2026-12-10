@@ -10,6 +10,8 @@ pub enum ContractError {
     InvalidManifest(String),
     #[error("package requires contract {required}, but this runtime provides {provided}")]
     Incompatible { required: String, provided: String },
+    #[error("the launcher uses contract {launcher}, but this game was built for contract {game}")]
+    LaunchMismatch { launcher: String, game: String },
     #[error("invalid launch context: {0}")]
     InvalidLaunch(String),
     #[error("could not determine the user's home/config directories")]

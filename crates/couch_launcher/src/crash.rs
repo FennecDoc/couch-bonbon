@@ -141,8 +141,12 @@ mod tests {
         assert_eq!(exit_code_text(&exit(Some(3), 1)), "It stopped with exit code 3.");
         assert!(exit_code_text(&exit(None, 1)).contains("signal 9"));
         assert!(what_happened(&exit(Some(101), 1), "thread 'main' panicked at a.rs:1:1:\nboom\n").contains("boom"));
-        let refused = "couch: launch refused: incompatible (needs 0.2.0, got 0.1.0). This game was built for Couch Bonbon contract 0.2.0.\n";
-        assert!(what_happened(&exit(Some(78), 0), refused).starts_with("It refused to start: incompatible"));
+        let refused =
+            "couch: launch refused: the launcher uses contract 0.99.0, but this game was built for contract 0.1.0\n";
+        assert_eq!(
+            what_happened(&exit(Some(78), 0), refused),
+            "It refused to start: the launcher uses contract 0.99.0, but this game was built for contract 0.1.0"
+        );
     }
 
     #[test]

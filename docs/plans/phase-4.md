@@ -2,6 +2,46 @@
 
 Branch: `phase-4/packaging`. Hardware testing of Phases 1–4 is done together after Phase 4 is built (D-024).
 
+## Status (build done, awaiting owner approval)
+| Exit criterion | Result | Evidence |
+|---|---|---|
+| `cargo couch pack` / `check` | Done | Comfort Lab → one `.couch` file (4 files, 54.6 MB, check passed); Windows CI packs and checks it and uploads `couch-files` |
+| Launcher picks up `.couch` files; bad ones greyed out | Done | `getting-ready-card.png`, `damaged-couch-file.png`; packed game unpacked and played end to end; 11 archive safety tests |
+| Version checks at scan, launch and game start | Done | `version_matrix`, `version_gate_at_scan`, `launch_preflight_rereads_the_package`, `a_game_built_for_another_contract_refuses`; `--check-launch` runs a game with contract 0.99.0 → exit 78, "It refused to start" |
+| Crash → recovery notice with the panic message, Try again / Back | Done on Linux (Xvfb + openbox) | in-game Crash test end to end; Try again relaunches; focus back in ~1 s; `crash-recovery-notice.png`, `crash-recovery-ui-size-175.png`; `--check-launch` crash case (exit 101) on Linux and in Windows CI |
+| Release zip; no VC++ runtime; DLL allowlist; stripped environment | Done here; Windows CI: see below | `cargo xtask release`; static CRT; `check-imports`; release zip unpacked into “Couch Bonbón test” and `check-bundle` run with a minimal PATH (passed on Linux) |
+| Size measured, trimmed where safe | Done | see "Size" below |
+| Tests, clippy, fmt, Windows cross-check | Done | 131 tests; clippy clean for Linux and the Windows target |
+| Windows CI on the final commit | see the digest / final report | |
+| Clean Windows laptop, SmartScreen, native-crash dialogs, second laptop's GPU | **Not verified** | hardware test (D-024) |
+
+Screenshots: `docs/screenshots/phase-4/`.
+
+### Size
+- Linux release bundle before the trim: 371 MB (three programs of ~123 MB each, plus about 3 MB of pictures).
+  About 37 MB of each program was the symbol table. With `strip = "symbols"` in the release profile each
+  program is about 84 MB (measured on the real launcher binary).
+- Windows: symbols already go into `.pdb` files, which are refused from the release, so the trim changes little
+  there. CI prints the largest files of the release zip in the "Build the release" step.
+- Not done: removing unused Bevy features per program. Most of each program is Bevy itself (three
+  copies, one per program); trimming features risks breaking rendering on hardware we haven't tested, so
+  it waits until after the hardware test.
+
+### Deviations found while building
+- A game given a launch contract it wasn't built for quits at once with exit code 78 and a one-line reason on
+  its output, instead of showing its own error screen. The launcher turns that into "It refused to start: …".
+  (A screen in a game that can't trust its launch details would need input and display code to run first.)
+- `cargo couch pack` rewrites the manifest inside the `.couch` file to keep only the target platform's
+  entrypoint (comments kept), so the other platform's launcher says "no version for this computer".
+- `.couch` and release zips use a fixed 1980 timestamp for every entry so the same input gives the same file.
+- Unpacked games live in the OS cache folder (`%LOCALAPPDATA%\couch_bonbon\unpacked\`), not next to the
+  packages, so they can be deleted any time and are not roamed.
+- Fixed on the way: the launcher could crash when the library was rebuilt twice in quick succession (the
+  background unpack finishing right after startup): the button-prompt update now skips pictures that were
+  already removed.
+- Debug-only test hook `COUCH_UNPACK_DELAY_SECS` holds the "Getting ready…" state so it can be seen and captured.
+- The release `README.txt` gives the logs, settings and packages folders and the SmartScreen steps.
+
 ## Exit criteria (adapted per D-001)
 Build side:
 - `cargo couch pack` turns a game crate into a single `.couch` file (compressed archive). `cargo couch check <file|folder>` validates a package without running it.
