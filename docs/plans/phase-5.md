@@ -7,13 +7,13 @@ the hardware test (D-024). Two items: (1) close a frozen game with the controlle
 ## Status (build done, awaiting owner approval)
 | Exit criterion | Result | Evidence |
 |---|---|---|
-| Hold Select + Pause 3 s closes a game that stopped drawing; calm notice | Done (Linux; Windows CI: see below) | `lifeline` unit tests (hold timer, stale heartbeat); `--check-launch` freeze case: exit 79 after about 4 s, notice "You closed Comfort Lab with the controller"; end to end on a virtual screen: Comfort Lab ran normally for 13 s with the hold simulated (ignored), Freeze test → closed 2.0 s later → notice, focus back at once; `closed-with-controller-notice.png` |
+| Hold Select + Pause 3 s closes a game that stopped drawing; calm notice | Done (Linux and Windows CI) | `lifeline` unit tests (hold timer, stale heartbeat); `--check-launch` freeze case: exit 79 after about 4 s, notice "You closed Comfort Lab with the controller"; end to end on a virtual screen: Comfort Lab ran normally for 13 s with the hold simulated (ignored), Freeze test → closed 2.0 s later → notice, focus back at once; `closed-with-controller-notice.png` |
 | A running game ignores the hold | Done | unit test `only_a_game_that_stopped_drawing_closes`; the end-to-end run above |
 | Freeze tests can't hang CI | Done | `wait_or_kill` with limits (180 s per game, 30 s for the freeze test); supervisor test `a_stuck_game_can_be_ended_and_still_reports_its_exit` |
 | Firefly Meadow: 2D game on `couch_core`, packaged, listed, in the release, self-checked | Done | 9 rule tests; bundle + `--check-launch` with three games; `cargo couch pack/check` for it in Windows CI; screenshots below |
 | Comfort filters on 2D, 175% text | Done | `firefly-night-dim-blue-light.png`, `firefly-ui-size-175.png` |
-| Tests, clippy, fmt, Windows cross-check | Done | see the final report |
-| Windows CI on the final commit | see the digest / final report | |
+| Tests, clippy, fmt, Windows cross-check | Done | 149 tests (Linux and Windows CI); clippy clean for Linux and the Windows target |
+| Windows CI on the code commit | Done | run 48608645385 (commit 468d15a): both jobs green; freeze test closed with exit 79 after 4.1 s, from the bundle and from the unzipped release; 4 programs need only Windows system DLLs; release zip **112.4 MB** (was 85.0 MB; 334.7 MB unpacked); Firefly Meadow `.couch` 27.4 MB |
 | Real controllers closing a frozen game on Windows; background input to the launcher | **Not verified** | hardware test; the launcher now logs how many controller button changes reached it while a game ran |
 
 Screenshots: `docs/screenshots/phase-5/`.
