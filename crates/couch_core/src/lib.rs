@@ -94,10 +94,9 @@ impl Plugin for CouchCorePlugin {
             app.insert_resource(boot.session).insert_resource(Comfort { settings: boot.comfort });
         }
         ui::install_fonts(app);
-        app.init_resource::<input::CouchInput>()
+        app.add_plugins(input::CouchInputPlugin)
             .init_resource::<display::DisplayInfo>()
             .init_resource::<settings::PendingSave>()
-            .configure_sets(PreUpdate, CouchSystems::Input)
             .add_plugins((
                 comfort_pass::ComfortPassPlugin,
                 ui::UiKitPlugin,
@@ -105,13 +104,6 @@ impl Plugin for CouchCorePlugin {
                 diagnostics::DiagnosticsPlugin { title: self.title.clone() },
             ))
             .add_systems(Startup, glyphs::create_glyph_images)
-            .add_systems(
-                PreUpdate,
-                (input::track_pads, input::update_couch_input)
-                    .chain()
-                    .in_set(CouchSystems::Input)
-                    .after(bevy::input::InputSystems),
-            )
             .add_systems(
                 Update,
                 (
@@ -126,14 +118,31 @@ impl Plugin for CouchCorePlugin {
     }
 }
 
-/// Clamp Bevy `Bloom` intensity to the user's glow limit (D-007, cooperative flag that the
+/// The bloom intensity a game authored, before the user's glow limit is applied.
+/// Inserted automatically the first time a `Bloom` is seen. Games that animate bloom
+/// should write their intended value here instead of `Bloom::intensity`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct AuthoredBloom(pub f32);
+
+/// Scale Bevy `Bloom` intensity by the user's glow limit (D-007: a cooperative flag the
 /// runtime can enforce for Bevy's built-in bloom).
-fn enforce_bloom_ceiling(comfort: Res<Comfort>, mut blooms: Query<&mut Bloom>) {
+fn enforce_bloom_ceiling(
+    mut commands: Commands,
+    comfort: Res<Comfort>,
+    mut blooms: Query<(Entity, &mut Bloom, Option<&AuthoredBloom>)>,
+) {
     let ceiling = comfort.settings.flags.bloom_ceiling;
-    let max = 0.6 * ceiling;
-    for mut bloom in &mut blooms {
-        if bloom.intensity > max {
-            bloom.intensity = max;
+    for (entity, mut bloom, authored) in &mut blooms {
+        let base = match authored {
+            Some(a) => a.0,
+            None => {
+                commands.entity(entity).insert(AuthoredBloom(bloom.intensity));
+                bloom.intensity
+            }
+        };
+        let target = base * ceiling;
+        if (bloom.intensity - target).abs() > 1e-6 {
+            bloom.intensity = target;
         }
     }
 }

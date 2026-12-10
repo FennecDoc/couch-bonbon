@@ -2,6 +2,7 @@
 //! reported without a debugger.
 //!
 //! - Toggle the overlay by holding Select (Create / − / View) for 1.5 s (F3 in debug builds).
+//!   Start with `--diagnostics` (or `COUCH_DIAGNOSTICS=1`) to show it from the first frame.
 //! - Log file: `<save_dir>/logs/couch.log` (overwritten each run).
 //! - `COUCH_AUTOSHOT=<file.png>` saves a screenshot after `COUCH_AUTOSHOT_FRAME` frames
 //!   (default 120) and then exits — used for headless verification.
@@ -65,17 +66,20 @@ impl Plugin for DiagnosticsPlugin {
             log.line(&format!("WARNING: {w}"));
         }
         app.insert_resource(log)
-            .init_resource::<DiagnosticsVisible>()
+            .insert_resource(DiagnosticsVisible(
+                std::env::args().any(|a| a == "--diagnostics")
+                    || std::env::var("COUCH_DIAGNOSTICS").is_ok_and(|v| v == "1"),
+            ))
             .add_systems(Startup, spawn_overlay)
-            .add_systems(Update, (toggle_overlay, update_overlay, log_changes, autoshot));
+            .add_systems(Update, (toggle_overlay, update_overlay, log_changes, log_monitors, autoshot));
     }
 }
 
-fn spawn_overlay(mut commands: Commands) {
+fn spawn_overlay(mut commands: Commands, visible: Res<DiagnosticsVisible>) {
     commands.spawn((
         DiagnosticsOverlay,
         GlobalZIndex(2000),
-        Visibility::Hidden,
+        if visible.0 { Visibility::Visible } else { Visibility::Hidden },
         Node {
             position_type: PositionType::Absolute,
             left: px(24),
@@ -200,6 +204,18 @@ fn log_changes(
         if let Some(raw) = &*last_raw {
             log.line(&format!("button: {raw} (prompts {:?})", input.glyph_family));
         }
+    }
+}
+
+/// Log every monitor (name, size, refresh, scale) so the `[display] monitor` setting can be filled in.
+fn log_monitors(monitors: Query<&bevy::window::Monitor, Added<bevy::window::Monitor>>, mut log: ResMut<SessionLog>) {
+    for m in &monitors {
+        let line = format!(
+            "monitor: name={:?} {}x{} refresh={:?}mHz scale={:.2}",
+            m.name, m.physical_width, m.physical_height, m.refresh_rate_millihertz, m.scale_factor
+        );
+        info!("{line}");
+        log.line(&line);
     }
 }
 

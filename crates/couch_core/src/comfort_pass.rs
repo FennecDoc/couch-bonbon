@@ -24,7 +24,7 @@ use bevy::{
             *,
         },
         renderer::{RenderContext, RenderDevice, ViewQuery},
-        view::ViewTarget,
+        view::{ResolvedCompositingSpace, ViewTarget},
     },
     ui_render::ui_pass,
 };
@@ -122,13 +122,14 @@ struct ComfortPipeline {
     shader: Handle<Shader>,
     vertex: VertexState,
     /// One pipeline per main-texture format, created on demand.
-    pipelines: HashMap<TextureFormat, CachedRenderPipelineId>,
+    /// Keyed by (main texture format, values are sRGB-encoded).
+    pipelines: HashMap<(TextureFormat, bool), CachedRenderPipelineId>,
 }
 
 impl ComfortPipeline {
-    fn queue(&self, cache: &PipelineCache, format: TextureFormat) -> CachedRenderPipelineId {
-        // `Rgba8Unorm` main textures hold sRGB-encoded values (sRGB compositing space).
-        let entry_point = if format == TextureFormat::Rgba8Unorm { "fragment_encoded" } else { "fragment_linear" };
+    fn queue(&self, cache: &PipelineCache, format: TextureFormat, encoded: bool) -> CachedRenderPipelineId {
+        let entry_point = if encoded { "fragment_encoded" } else { "fragment_linear" };
+        info!("comfort pass: pipeline for {format:?} ({entry_point})");
         cache.queue_render_pipeline(RenderPipelineDescriptor {
             label: Some(format!("couch_comfort_pipeline_{format:?}").into()),
             layout: vec![self.layout.clone()],
@@ -142,6 +143,13 @@ impl ComfortPipeline {
             ..default()
         })
     }
+}
+
+/// The main texture holds sRGB-encoded values when the view composites in sRGB space
+/// (Bevy's default); linear otherwise. Oklab compositing is treated as linear (approximate).
+fn pipeline_key(target: &ViewTarget, space: Option<&ResolvedCompositingSpace>) -> (TextureFormat, bool) {
+    let encoded = matches!(ResolvedCompositingSpace::space(space), Some(bevy::camera::CompositingSpace::Srgb));
+    (target.main_texture_format(), encoded)
 }
 
 #[derive(Component)]
@@ -180,18 +188,21 @@ fn init_pipeline(
 
 fn prepare_bind_groups(
     mut commands: Commands,
-    mut views: Query<(Entity, &ViewTarget, Option<&mut ComfortBindGroups>), With<ComfortUniform>>,
+    mut views: Query<
+        (Entity, &ViewTarget, Option<&ResolvedCompositingSpace>, Option<&mut ComfortBindGroups>),
+        With<ComfortUniform>,
+    >,
     pipeline: Option<ResMut<ComfortPipeline>>,
     pipeline_cache: Res<PipelineCache>,
     uniforms: Res<ComponentUniforms<ComfortUniform>>,
     render_device: Res<RenderDevice>,
 ) {
     let Some(mut pipeline) = pipeline else { return };
-    for (_, target, _) in &views {
-        let format = target.main_texture_format();
-        if !pipeline.pipelines.contains_key(&format) {
-            let id = pipeline.queue(&pipeline_cache, format);
-            pipeline.pipelines.insert(format, id);
+    for (_, target, space, _) in &views {
+        let key = pipeline_key(target, space);
+        if !pipeline.pipelines.contains_key(&key) {
+            let id = pipeline.queue(&pipeline_cache, key.0, key.1);
+            pipeline.pipelines.insert(key, id);
         }
     }
     let Some(binding) = uniforms.uniforms().binding() else { return };
@@ -205,7 +216,7 @@ fn prepare_bind_groups(
             ),
         )
     };
-    for (entity, target, existing) in &mut views {
+    for (entity, target, _, existing) in &mut views {
         let a = target.main_texture_view();
         let b = target.main_texture_other_view();
         match existing {
@@ -225,17 +236,23 @@ fn prepare_bind_groups(
 }
 
 fn comfort_pass(
-    view: ViewQuery<(&ViewTarget, &ComfortUniform, &DynamicUniformIndex<ComfortUniform>, &ComfortBindGroups)>,
+    view: ViewQuery<(
+        &ViewTarget,
+        Option<&ResolvedCompositingSpace>,
+        &ComfortUniform,
+        &DynamicUniformIndex<ComfortUniform>,
+        &ComfortBindGroups,
+    )>,
     pipeline: Option<Res<ComfortPipeline>>,
     pipeline_cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
     let Some(pipeline) = pipeline else { return };
-    let (target, uniform, index, groups) = view.into_inner();
+    let (target, space, uniform, index, groups) = view.into_inner();
     if uniform.is_neutral() {
         return;
     }
-    let Some(&id) = pipeline.pipelines.get(&target.main_texture_format()) else { return };
+    let Some(&id) = pipeline.pipelines.get(&pipeline_key(target, space)) else { return };
     let Some(render_pipeline) = pipeline_cache.get_render_pipeline(id) else { return };
 
     let post = target.post_process_write();

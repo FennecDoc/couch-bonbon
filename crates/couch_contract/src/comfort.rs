@@ -232,9 +232,7 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), ContractErro
         f.write_all(bytes).map_err(|e| ContractError::io(&tmp, e))?;
         f.sync_all().map_err(|e| ContractError::io(&tmp, e))?;
     }
-    // On Windows, rename fails if the destination exists on some filesystems; remove first.
-    #[cfg(windows)]
-    let _ = fs::remove_file(path);
+    // `rename` replaces an existing destination on both Windows and Unix.
     fs::rename(&tmp, path).map_err(|e| ContractError::io(path, e))
 }
 

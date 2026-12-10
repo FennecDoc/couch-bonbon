@@ -133,6 +133,23 @@ pub fn apply_radial_deadzone(v: Vec2, inner: f32, outer: f32, curve: ResponseCur
     v / m * t
 }
 
+/// Registers [`CouchInput`] and its update systems in [`crate::CouchSystems::Input`].
+/// Added by `CouchCorePlugin`; usable on its own (with `InputPlugin` and a [`Comfort`]
+/// resource) for headless tests.
+pub struct CouchInputPlugin;
+
+impl Plugin for CouchInputPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<CouchInput>().configure_sets(PreUpdate, crate::CouchSystems::Input).add_systems(
+            PreUpdate,
+            (track_pads, update_couch_input)
+                .chain()
+                .in_set(crate::CouchSystems::Input)
+                .after(bevy::input::InputSystems),
+        );
+    }
+}
+
 /// Information about a connected gamepad.
 #[derive(Clone, Debug)]
 pub struct PadInfo {

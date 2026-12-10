@@ -323,7 +323,12 @@ fn spawn_menu(
                     ),
                     (
                         Node { justify_content: JustifyContent::Center, width: percent(100), ..default() },
-                        children![hint_bar(&[(CouchAction::Confirm, "Select"), (CouchAction::Back, "Resume"),])]
+                        children![hint_bar(&[
+                            (CouchAction::Confirm, "Select"),
+                            (CouchAction::TabLeft, ""),
+                            (CouchAction::TabRight, "Switch column"),
+                            (CouchAction::Back, "Resume"),
+                        ])]
                     ),
                 ]
             )],

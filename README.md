@@ -17,6 +17,8 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 
 ## Running Comfort Lab on the Windows 10 TV laptop
 
+> **GitHub access is not working yet from the build environment** (push returns 403), so the branch is not on GitHub and CI has not run. Until that is fixed, use **Option C**. Options A and B work once the `phase-1/foundation` branch is pushed.
+
 ### Option A — download the CI build
 1. On GitHub, open **Actions → CI**, pick the latest green run on the branch, and download the `couch-bonbon-windows-x64` artifact.
 2. Unzip it anywhere and double-click `comfort_lab.exe`. Fonts and shaders are built in; no other files are needed.
@@ -32,10 +34,21 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
    ```
    The first build takes 10–20 minutes (Bevy is large); later builds are quick.
 
+### Option C — build from the git bundle (works today)
+1. Save `couch-bonbon.bundle` (sent in the chat) somewhere, e.g. `Downloads`.
+2. Install Rust as in Option B, then in PowerShell:
+   ```powershell
+   git clone -b phase-1/foundation $HOME\Downloads\couch-bonbon.bundle couch-bonbon
+   cd couch-bonbon
+   cargo run --release -p comfort_lab
+   ```
+
 ### Using it
 - Opens borderless fullscreen on the **primary** display. Set the TV as the main display in Windows (Settings → System → Display → "Make this my main display"), or use `--windowed` for a desktop window.
 - **Options / + / Menu**: pause & comfort menu. D-pad or left stick moves, **Cross / B / A** (bottom button) changes or selects, **Circle / A / B** (right button) closes.
-- **Hold Create / − / View for 1.5 s**: diagnostics overlay (controller name and USB ids, detected family, last button pressed, monitor, refresh rate, scale factor).
+- In the menu, **L1 / R1** (L / R, LB / RB) switch between the two columns; Left/Right change the focused setting.
+- **Hold Create / − / View for 1.5 s** (or start with `--diagnostics`): diagnostics overlay (controller name and USB ids, detected family, last button pressed, monitor, refresh rate, scale factor).
+- If prompts don't match your controller, set **Button prompts** in the menu manually.
 - Comfort settings are saved to `%APPDATA%\couch_bonbon\config\comfort.toml`; a session log is written to `%APPDATA%\couch_bonbon\saves\comfort_lab\logs\couch.log`.
 - Debug builds only: keyboard fallback (arrows/WASD, Enter, Backspace, Esc, Tab, Q/E, F3).
 
@@ -45,7 +58,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 3. Is the **bottom** face button "confirm" on both pads? (If Switch Pro A/B feel swapped, note it.)
 4. Do gamma, brightness limit, night dimming and blue-light filter visibly change the whole picture, including the menu?
 5. Is the text comfortably readable from the couch at 100% UI size?
-6. If anything looks wrong, attach `couch.log`.
+6. If anything looks wrong, attach `couch.log` (it also lists every monitor's name; to force a monitor, set `monitor = "<name>"` under `[display]` in `comfort.toml`).
 
 ## Development
 

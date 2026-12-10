@@ -9,6 +9,7 @@ use bevy::{
         FocusCause, InputFocus, InputFocusVisible,
         directional_navigation::{AutoNavigationConfig, DirectionalNavigationPlugin},
     },
+    math::CompassOctant,
     prelude::*,
     ui::auto_directional_navigation::{AutoDirectionalNavigation, AutoDirectionalNavigator},
 };
@@ -191,13 +192,19 @@ fn navigate_and_activate(
 ) {
     let focused = navigator.input_focus();
     if let Some(dir) = input.nav() {
-        use bevy::math::CompassOctant::*;
-        let horizontal = matches!(dir, East | West);
+        let horizontal = matches!(dir, CompassOctant::East | CompassOctant::West);
         if let Some(entity) = focused.filter(|e| horizontal && adjustable.contains(*e)) {
-            commands.trigger(Adjust { entity, delta: if dir == East { 1 } else { -1 } });
+            commands.trigger(Adjust { entity, delta: if dir == CompassOctant::East { 1 } else { -1 } });
             input.consume_nav();
         } else if navigator.navigate(dir).is_ok() {
             input.consume_nav();
+        }
+    }
+    // Shoulder buttons always move horizontally, so focus can leave adjustable rows
+    // (e.g. switch between menu columns).
+    for (action, dir) in [(CouchAction::TabLeft, CompassOctant::West), (CouchAction::TabRight, CompassOctant::East)] {
+        if focused.is_some() && input.just_pressed(action) && navigator.navigate(dir).is_ok() {
+            input.consume(action);
         }
     }
     if let Some(entity) = focused
