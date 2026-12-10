@@ -66,3 +66,16 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 ## D-015 Phase 1 approved pending hardware test
 - **Date:** 2026-12-10.
 - **Decision:** The owner approved Phase 1 before testing on Windows. Fixes found in hardware testing (checklist in `docs/Phase-1-Digest.pdf`) are carried into Phase 2 rather than reopening Phase 1.
+
+## D-016 Combined hardware testing for Phases 1 and 2
+- **Date:** 2026-12-10.
+- **Context:** The owner can't test Phase 1 on the TV yet and wants to proceed.
+- **Decision:** Phase 2 starts now. Hardware testing of Phases 1 and 2 is done together after Phase 2; fixes from it go into **Phase 3**. This supersedes D-015's "fixes go into Phase 2".
+- **Consequence:** Phase 2 adds Windows CI runtime checks (a GPU-free `--self-check` of the packaged game, headless input tests) to catch platform problems before the hardware pass. The Windows console window stays visible until after the first hardware pass.
+
+## D-017 Master volume as a comfort setting (default, owner may veto)
+- **Decision:** `ComfortSettings` gains `volume` (0–1, default 0.8), applied to Bevy's global volume and shown in the comfort menu. It is an additive field with a serde default, so contract 0.1.x is unchanged and older `comfort.toml` files still load.
+- **Known gap (Phase 3):** older binaries drop unknown keys when they re-save `comfort.toml`.
+
+## D-018 Phase 2 game: *Bonbon Rover* (default, owner may veto)
+- An original low-poly arena game for 1–2 players: drive a rover and collect glowing bonbons in a 90 s round. Procedural meshes and synthesised audio only (D-010). It uses the D-009 join screen; when the second player is in, both share one camera (no split screen).

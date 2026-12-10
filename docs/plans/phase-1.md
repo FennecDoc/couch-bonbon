@@ -52,7 +52,7 @@ Simple 3D scene (lit primitives, bright emissive objects) + right-side comfort p
 - Post-process after UI in Bevy 0.20 render graph.
 - Lavapipe screenshots ≠ real GPU perf.
 
-## Status — approved by owner (D-015); hardware test pending, fixes go into Phase 2
+## Status — approved by owner (D-015); hardware test combined with Phase 2, fixes go into Phase 3 (D-016)
 
 | Check | Result |
 |---|---|
