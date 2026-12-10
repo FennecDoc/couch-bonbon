@@ -1,0 +1,20 @@
+[package]
+name = "couch_contract"
+description = "Bevy-free contract between the Couch Bonbon launcher and game packages: manifest, comfort settings, paths, launch protocol."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+semver.workspace = true
+directories.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

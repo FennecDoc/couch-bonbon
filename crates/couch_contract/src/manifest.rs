@@ -1,0 +1,283 @@
+//! `manifest.toml`: the contract each game package declares to the launcher.
+
+use std::path::{Path, PathBuf};
+
+use semver::{Version, VersionReq};
+use serde::{Deserialize, Serialize};
+
+use crate::error::ContractError;
+
+pub const MANIFEST_FILE: &str = "manifest.toml";
+pub const MAX_PLAYERS: u8 = 8;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub package: PackageInfo,
+    pub entrypoint: Entrypoint,
+    #[serde(default)]
+    pub media: Media,
+    pub capabilities: Capabilities,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PackageInfo {
+    /// Reverse-DNS identifier, e.g. `org.couchbonbon.spacewar`.
+    pub id: String,
+    pub version: Version,
+    pub name: String,
+    #[serde(default)]
+    pub synopsis: String,
+    /// Requirement on [`crate::CONTRACT_VERSION`].
+    pub runtime_version_req: VersionReq,
+}
+
+/// Per-platform executable paths, relative to the package root (D-013).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Entrypoint {
+    pub windows: Option<String>,
+    pub linux: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Media {
+    pub hero: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Capabilities {
+    pub players: Players,
+    #[serde(default)]
+    pub supported_controllers: Vec<String>,
+    /// Folder name for this game's saves (`[a-z0-9_-]+`).
+    pub save_namespace: String,
+    /// Optional badge for the launcher ("60 FPS").
+    #[serde(default)]
+    pub target_fps: Option<u32>,
+    /// Game performs its own player assignment instead of the shared join screen (D-009).
+    #[serde(default)]
+    pub custom_player_assignment: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Players {
+    pub min: u8,
+    pub max: u8,
+}
+
+/// Check that `p` is a safe path relative to a package root: non-empty, not absolute,
+/// no drive letters / UNC prefixes, and no `..` or `.` components.
+pub fn validate_relative_path(p: &str) -> Result<(), String> {
+    if p.trim().is_empty() {
+        return Err("path is empty".into());
+    }
+    if p.starts_with('/') || p.starts_with('\\') {
+        return Err(format!("`{p}` must be relative"));
+    }
+    if p.len() >= 2 && p.as_bytes()[1] == b':' {
+        return Err(format!("`{p}` must not contain a drive letter"));
+    }
+    if p.contains('\0') {
+        return Err(format!("`{p}` contains a NUL byte"));
+    }
+    for comp in p.split(['/', '\\']) {
+        match comp {
+            "" => return Err(format!("`{p}` contains an empty path component")),
+            "." | ".." => return Err(format!("`{p}` must not contain `.` or `..`")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn is_valid_namespace(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
+fn is_valid_id(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() >= 2
+        && s.len() <= 128
+        && parts.iter().all(|p| {
+            !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+        })
+}
+
+impl Manifest {
+    pub fn from_toml_str(s: &str) -> Result<Self, ContractError> {
+        let m: Manifest = toml::from_str(s).map_err(|e| ContractError::InvalidManifest(e.message().to_string()))?;
+        m.validate()?;
+        Ok(m)
+    }
+
+    /// Structural validation (independent of the running platform/contract version).
+    pub fn validate(&self) -> Result<(), ContractError> {
+        let bad = |m: String| Err(ContractError::InvalidManifest(m));
+        if !is_valid_id(&self.package.id) {
+            return bad(format!("package.id `{}` must be reverse-DNS, lowercase (e.g. org.example.game)", self.package.id));
+        }
+        if self.package.name.trim().is_empty() {
+            return bad("package.name must not be empty".into());
+        }
+        if self.entrypoint.windows.is_none() && self.entrypoint.linux.is_none() {
+            return bad("entrypoint needs at least one of `windows` or `linux`".into());
+        }
+        for (field, path) in [
+            ("entrypoint.windows", &self.entrypoint.windows),
+            ("entrypoint.linux", &self.entrypoint.linux),
+            ("media.hero", &self.media.hero),
+            ("media.icon", &self.media.icon),
+        ] {
+            if let Some(p) = path {
+                if let Err(e) = validate_relative_path(p) {
+                    return bad(format!("{field}: {e}"));
+                }
+            }
+        }
+        if !is_valid_namespace(&self.capabilities.save_namespace) {
+            return bad(format!(
+                "capabilities.save_namespace `{}` must match [a-z0-9_-]+ (max 64 chars)",
+                self.capabilities.save_namespace
+            ));
+        }
+        let Players { min, max } = self.capabilities.players;
+        if min == 0 || min > max || max > MAX_PLAYERS {
+            return bad(format!("capabilities.players must satisfy 1 <= min <= max <= {MAX_PLAYERS}"));
+        }
+        Ok(())
+    }
+
+    /// Whether this package can run against the given contract version.
+    pub fn is_compatible_with(&self, contract: &Version) -> bool {
+        self.package.runtime_version_req.matches(contract)
+    }
+
+    pub fn check_compatible(&self, contract: &Version) -> Result<(), ContractError> {
+        if self.is_compatible_with(contract) {
+            Ok(())
+        } else {
+            Err(ContractError::Incompatible {
+                required: self.package.runtime_version_req.to_string(),
+                provided: contract.to_string(),
+            })
+        }
+    }
+
+    /// Entrypoint for the platform this code was compiled for.
+    pub fn entrypoint_for_current_platform(&self) -> Option<&str> {
+        if cfg!(windows) { self.entrypoint.windows.as_deref() } else { self.entrypoint.linux.as_deref() }
+    }
+}
+
+/// A manifest together with the directory it was loaded from.
+#[derive(Clone, Debug)]
+pub struct Package {
+    pub root: PathBuf,
+    pub manifest: Manifest,
+}
+
+impl Package {
+    pub fn load(root: &Path) -> Result<Self, ContractError> {
+        let path = root.join(MANIFEST_FILE);
+        let text = std::fs::read_to_string(&path).map_err(|e| ContractError::io(&path, e))?;
+        let manifest = Manifest::from_toml_str(&text)?;
+        Ok(Self { root: root.to_path_buf(), manifest })
+    }
+
+    /// Resolve a validated relative path against the package root.
+    pub fn resolve(&self, rel: &str) -> PathBuf {
+        rel.split(['/', '\\']).fold(self.root.clone(), |acc, c| acc.join(c))
+    }
+
+    pub fn executable(&self) -> Option<PathBuf> {
+        self.manifest.entrypoint_for_current_platform().map(|p| self.resolve(p))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub const EXAMPLE: &str = r#"
+[package]
+id = "org.couchbonbon.spacewar"
+version = "1.0.4"
+name = "Deep Space TV"
+synopsis = "A fast-paced local arcade space combat game."
+runtime_version_req = ">=0.1.0, <0.2.0"
+
+[entrypoint]
+windows = "bin/spacewar.exe"
+linux = "bin/spacewar"
+
+[media]
+hero = "metadata/cover_hero.png"
+icon = "metadata/icon.png"
+
+[capabilities]
+players = { min = 1, max = 2 }
+supported_controllers = ["DualSense", "SwitchPro", "GenericGamepad"]
+save_namespace = "spacewar"
+target_fps = 60
+"#;
+
+    #[test]
+    fn parses_example() {
+        let m = Manifest::from_toml_str(EXAMPLE).unwrap();
+        assert_eq!(m.package.id, "org.couchbonbon.spacewar");
+        assert_eq!(m.capabilities.players, Players { min: 1, max: 2 });
+        assert!(m.is_compatible_with(&crate::CONTRACT_VERSION));
+        assert!(!m.is_compatible_with(&Version::new(0, 2, 0)));
+        assert!(m.check_compatible(&Version::new(1, 0, 0)).is_err());
+    }
+
+    #[test]
+    fn rejects_traversal_and_absolute_paths() {
+        for bad in ["../evil", "bin/../../x", "/usr/bin/x", "\\\\server\\share\\x", "C:\\x.exe", "c:x", "", "bin//x", "./bin"] {
+            assert!(validate_relative_path(bad).is_err(), "{bad:?} should be rejected");
+        }
+        for ok in ["bin/game", "bin\\game.exe", "metadata/icon.png", "a..b/c"] {
+            assert!(validate_relative_path(ok).is_ok(), "{ok:?} should be accepted");
+        }
+    }
+
+    #[test]
+    fn rejects_bad_fields() {
+        let cases = [
+            EXAMPLE.replace("bin/spacewar.exe", "../spacewar.exe"),
+            EXAMPLE.replace("save_namespace = \"spacewar\"", "save_namespace = \"../x\""),
+            EXAMPLE.replace("save_namespace = \"spacewar\"", "save_namespace = \"Space War\""),
+            EXAMPLE.replace("org.couchbonbon.spacewar", "spacewar"),
+            EXAMPLE.replace("{ min = 1, max = 2 }", "{ min = 0, max = 2 }"),
+            EXAMPLE.replace("{ min = 1, max = 2 }", "{ min = 3, max = 2 }"),
+            EXAMPLE.replace("windows = \"bin/spacewar.exe\"\nlinux = \"bin/spacewar\"", ""),
+            EXAMPLE.replace(">=0.1.0, <0.2.0", "not a req"),
+            EXAMPLE.replace("target_fps = 60", "target_fps = 60\nunknown_key = 1"),
+        ];
+        for (i, c) in cases.iter().enumerate() {
+            assert!(Manifest::from_toml_str(c).is_err(), "case {i} should fail");
+        }
+    }
+
+    #[test]
+    fn resolve_uses_native_separators() {
+        let pkg = Package { root: PathBuf::from("root"), manifest: Manifest::from_toml_str(EXAMPLE).unwrap() };
+        assert_eq!(pkg.resolve("bin\\x.exe"), PathBuf::from("root").join("bin").join("x.exe"));
+    }
+
+    #[test]
+    fn package_load_from_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(MANIFEST_FILE), EXAMPLE).unwrap();
+        let pkg = Package::load(dir.path()).unwrap();
+        assert!(pkg.executable().unwrap().starts_with(dir.path()));
+    }
+}

@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+repository = "https://github.com/FennecDoc/couch-bonbon"
+
+[workspace.dependencies]
+bevy = "0.20.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+semver = { version = "1", features = ["serde"] }
+directories = "6"
+thiserror = "2"
+tempfile = "3"
+couch_contract = { path = "crates/couch_contract" }
+couch_core = { path = "crates/couch_core" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+type_complexity = "allow"
+too_many_arguments = "allow"
+
+# Fast iteration: lightly optimise our code, fully optimise dependencies (Bevy).
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

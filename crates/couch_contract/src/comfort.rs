@@ -1,0 +1,311 @@
+//! Persistent, platform-wide visual comfort and input settings (`comfort.toml`).
+//!
+//! Shared by the launcher and every game. Values are always clamped to safe ranges
+//! after loading, so a hand-edited or corrupt file can never produce an unusable screen.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::ContractError;
+
+/// Current on-disk schema version of `comfort.toml`.
+pub const COMFORT_SCHEMA: u32 = 1;
+
+/// Inclusive ranges for every tunable value.
+pub mod limits {
+    pub const UI_SCALE: (f32, f32) = (1.0, 1.75);
+    pub const GAMMA: (f32, f32) = (0.7, 1.5);
+    pub const BRIGHTNESS_CAP: (f32, f32) = (0.3, 1.0);
+    pub const NIGHT_DIM: (f32, f32) = (0.0, 0.6);
+    pub const BLUE_LIGHT: (f32, f32) = (0.0, 1.0);
+    pub const BLOOM_CEILING: (f32, f32) = (0.0, 1.0);
+    pub const INNER_DEADZONE: (f32, f32) = (0.0, 0.5);
+    pub const OUTER_DEADZONE: (f32, f32) = (0.5, 1.0);
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct ComfortSettings {
+    pub schema: u32,
+    /// Multiplier on top of the automatic 1080p-relative UI scale.
+    pub ui_scale: f32,
+    /// Display gamma. 1.0 is neutral; >1.0 brightens mid-tones.
+    pub gamma: f32,
+    /// Hard ceiling on output brightness (1.0 = no cap).
+    pub brightness_cap: f32,
+    /// Additional uniform dimming for late-night sessions (0 = off).
+    pub night_dim: f32,
+    /// Blue-light reduction strength (0 = off, 1 = strongest warm shift).
+    pub blue_light: f32,
+    pub flags: ComfortFlags,
+    pub input: InputSettings,
+    pub display: DisplaySettings,
+}
+
+/// Cooperative accessibility flags: games are expected to honour these (D-007).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct ComfortFlags {
+    pub reduce_camera_shake: bool,
+    pub suppress_flashes: bool,
+    /// Maximum bloom intensity games should use (0..=1).
+    pub bloom_ceiling: f32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct InputSettings {
+    pub inner_deadzone: f32,
+    pub outer_deadzone: f32,
+    pub response_curve: ResponseCurve,
+    /// Button-prompt style. `Auto` follows the last-used controller.
+    pub glyph_style: GlyphStyle,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ResponseCurve {
+    #[default]
+    Linear,
+    Exponential,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GlyphStyle {
+    #[default]
+    Auto,
+    PlayStation,
+    Nintendo,
+    Generic,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct DisplaySettings {
+    /// Preferred monitor name. `None` = primary monitor (D-006).
+    pub monitor: Option<String>,
+    pub present_mode: PresentModePref,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PresentModePref {
+    /// Strict V-Sync.
+    #[default]
+    Fifo,
+    /// Low-latency V-Sync without tearing, where supported.
+    Mailbox,
+}
+
+impl Default for ComfortSettings {
+    fn default() -> Self {
+        Self {
+            schema: COMFORT_SCHEMA,
+            ui_scale: 1.0,
+            gamma: 1.0,
+            brightness_cap: 1.0,
+            night_dim: 0.0,
+            blue_light: 0.0,
+            flags: ComfortFlags::default(),
+            input: InputSettings::default(),
+            display: DisplaySettings::default(),
+        }
+    }
+}
+
+impl Default for ComfortFlags {
+    fn default() -> Self {
+        Self { reduce_camera_shake: false, suppress_flashes: false, bloom_ceiling: 1.0 }
+    }
+}
+
+impl Default for InputSettings {
+    fn default() -> Self {
+        Self {
+            inner_deadzone: 0.12,
+            outer_deadzone: 0.95,
+            response_curve: ResponseCurve::Linear,
+            glyph_style: GlyphStyle::Auto,
+        }
+    }
+}
+
+fn clamp(v: f32, (lo, hi): (f32, f32), fallback: f32) -> f32 {
+    if v.is_finite() { v.clamp(lo, hi) } else { fallback }
+}
+
+/// Result of [`ComfortSettings::load`].
+#[derive(Debug, Clone)]
+pub struct LoadOutcome {
+    pub settings: ComfortSettings,
+    /// Set when the file was unreadable/corrupt and defaults were used instead.
+    pub warning: Option<String>,
+}
+
+impl ComfortSettings {
+    /// Force every value into its safe range. Non-finite values fall back to defaults.
+    pub fn clamped(mut self) -> Self {
+        use limits::*;
+        let d = Self::default();
+        self.ui_scale = clamp(self.ui_scale, UI_SCALE, d.ui_scale);
+        self.gamma = clamp(self.gamma, GAMMA, d.gamma);
+        self.brightness_cap = clamp(self.brightness_cap, BRIGHTNESS_CAP, d.brightness_cap);
+        self.night_dim = clamp(self.night_dim, NIGHT_DIM, d.night_dim);
+        self.blue_light = clamp(self.blue_light, BLUE_LIGHT, d.blue_light);
+        self.flags.bloom_ceiling = clamp(self.flags.bloom_ceiling, BLOOM_CEILING, d.flags.bloom_ceiling);
+        self.input.inner_deadzone = clamp(self.input.inner_deadzone, INNER_DEADZONE, d.input.inner_deadzone);
+        self.input.outer_deadzone = clamp(self.input.outer_deadzone, OUTER_DEADZONE, d.input.outer_deadzone);
+        if self.input.outer_deadzone <= self.input.inner_deadzone + 0.05 {
+            self.input.inner_deadzone = d.input.inner_deadzone;
+            self.input.outer_deadzone = d.input.outer_deadzone;
+        }
+        self.schema = COMFORT_SCHEMA;
+        self
+    }
+
+    pub fn from_toml_str(s: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str::<Self>(s).map(Self::clamped)
+    }
+
+    pub fn to_toml_string(&self) -> String {
+        toml::to_string_pretty(self).expect("ComfortSettings always serialises")
+    }
+
+    /// Load settings, never failing: a missing file yields defaults; a corrupt file is
+    /// moved aside to `<name>.corrupt` and defaults are returned with a warning.
+    pub fn load(path: &Path) -> LoadOutcome {
+        let text = match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return LoadOutcome { settings: Self::default(), warning: None };
+            }
+            Err(e) => {
+                return LoadOutcome {
+                    settings: Self::default(),
+                    warning: Some(format!("could not read {}: {e}; using defaults", path.display())),
+                };
+            }
+        };
+        match Self::from_toml_str(&text) {
+            Ok(settings) => LoadOutcome { settings, warning: None },
+            Err(e) => {
+                let backup = corrupt_backup_path(path);
+                let moved = fs::rename(path, &backup).is_ok();
+                LoadOutcome {
+                    settings: Self::default(),
+                    warning: Some(format!(
+                        "{} is invalid ({}); using defaults{}",
+                        path.display(),
+                        e.message(),
+                        if moved { format!(", old file kept as {}", backup.display()) } else { String::new() }
+                    )),
+                }
+            }
+        }
+    }
+
+    /// Atomically write settings (temp file + rename), creating parent directories.
+    pub fn save(&self, path: &Path) -> Result<(), ContractError> {
+        atomic_write(path, self.clone().clamped().to_toml_string().as_bytes())
+    }
+}
+
+fn corrupt_backup_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".corrupt");
+    path.with_file_name(name)
+}
+
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), ContractError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| ContractError::io(parent, e))?;
+    }
+    let mut tmp_name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
+    {
+        let mut f = fs::File::create(&tmp).map_err(|e| ContractError::io(&tmp, e))?;
+        f.write_all(bytes).map_err(|e| ContractError::io(&tmp, e))?;
+        f.sync_all().map_err(|e| ContractError::io(&tmp, e))?;
+    }
+    // On Windows, rename fails if the destination exists on some filesystems; remove first.
+    #[cfg(windows)]
+    let _ = fs::remove_file(path);
+    fs::rename(&tmp, path).map_err(|e| ContractError::io(path, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_roundtrip() {
+        let s = ComfortSettings::default();
+        let back = ComfortSettings::from_toml_str(&s.to_toml_string()).unwrap();
+        assert_eq!(s, back);
+    }
+
+    #[test]
+    fn partial_file_fills_defaults() {
+        let s = ComfortSettings::from_toml_str("gamma = 1.2\n[input]\nglyph_style = \"nintendo\"\n").unwrap();
+        assert_eq!(s.gamma, 1.2);
+        assert_eq!(s.ui_scale, 1.0);
+        assert_eq!(s.input.glyph_style, GlyphStyle::Nintendo);
+        assert_eq!(s.input.inner_deadzone, InputSettings::default().inner_deadzone);
+    }
+
+    #[test]
+    fn out_of_range_values_are_clamped() {
+        let s = ComfortSettings::from_toml_str("ui_scale = 9.0\ngamma = 0.1\nbrightness_cap = 0.0\nnight_dim = -1\n").unwrap();
+        assert_eq!(s.ui_scale, 1.75);
+        assert_eq!(s.gamma, 0.7);
+        assert_eq!(s.brightness_cap, 0.3);
+        assert_eq!(s.night_dim, 0.0);
+    }
+
+    #[test]
+    fn inverted_deadzones_reset() {
+        let s = ComfortSettings::from_toml_str("[input]\ninner_deadzone = 0.5\nouter_deadzone = 0.5\n").unwrap();
+        assert_eq!(s.input, InputSettings::default());
+    }
+
+    #[test]
+    fn non_finite_falls_back() {
+        let s = ComfortSettings { gamma: f32::NAN, ..Default::default() }.clamped();
+        assert_eq!(s.gamma, 1.0);
+    }
+
+    #[test]
+    fn load_missing_is_default_without_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = ComfortSettings::load(&dir.path().join("comfort.toml"));
+        assert_eq!(out.settings, ComfortSettings::default());
+        assert!(out.warning.is_none());
+    }
+
+    #[test]
+    fn load_corrupt_moves_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("comfort.toml");
+        fs::write(&p, "gamma = [not valid").unwrap();
+        let out = ComfortSettings::load(&p);
+        assert_eq!(out.settings, ComfortSettings::default());
+        assert!(out.warning.is_some());
+        assert!(dir.path().join("comfort.toml.corrupt").exists());
+        assert!(!p.exists());
+    }
+
+    #[test]
+    fn save_then_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("nested/comfort.toml");
+        let s = ComfortSettings { blue_light: 0.5, ..Default::default() };
+        s.save(&p).unwrap();
+        s.save(&p).unwrap(); // overwrite works
+        assert_eq!(ComfortSettings::load(&p).settings, s);
+    }
+}

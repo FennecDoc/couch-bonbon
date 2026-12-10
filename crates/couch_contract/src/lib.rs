@@ -1,0 +1,25 @@
+//! The contract between the Couch Bonbon launcher and game packages.
+//!
+//! This crate deliberately has **no Bevy dependency** (see `docs/DECISIONS.md`, D-005):
+//! games statically link their own Bevy, and compatibility between a launcher and a
+//! game is decided solely by [`CONTRACT_VERSION`] against a manifest's
+//! `runtime_version_req`.
+
+pub mod comfort;
+pub mod error;
+pub mod launch;
+pub mod manifest;
+pub mod paths;
+
+pub use comfort::{ComfortFlags, ComfortSettings, DisplaySettings, GlyphStyle, InputSettings, PresentModePref, ResponseCurve};
+pub use error::ContractError;
+pub use launch::LaunchContext;
+pub use manifest::{Manifest, Package};
+pub use paths::CouchPaths;
+
+/// Version of this contract. Bump the minor version (while 0.x) on any breaking change
+/// to the manifest schema, comfort schema, paths or launch protocol.
+pub const CONTRACT_VERSION: semver::Version = semver::Version::new(0, 1, 0);
+
+/// Folder name used under the platform config/data directories.
+pub const APP_DIR_NAME: &str = "couch_bonbon";
