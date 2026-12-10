@@ -31,6 +31,7 @@ pub const STRIPPED_ENV: &[&str] = &[
     "COUCH_CHILD_ENV",
     "BONBON_PHOTO",
     "BONBON_ROUND_SECS",
+    "COMFORT_LAB_PHOTO",
     "BEVY_ASSET_ROOT",
     "CARGO_MANIFEST_DIR",
     "CARGO_PKG_NAME",

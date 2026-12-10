@@ -25,9 +25,15 @@ fn main() {
     }
     app.insert_resource(ClearColor(Color::srgb(0.02, 0.025, 0.05)))
         .init_resource::<Effects>()
-        .add_systems(Startup, (setup_scene, setup_ui))
+        .add_systems(Startup, setup_scene)
+        .add_systems(Startup, setup_ui.run_if(|| !photo_mode()))
         .add_systems(Update, (spin, trigger_effects, apply_shake, apply_flash, update_controller_label))
         .run();
+}
+
+/// Debug builds: `COMFORT_LAB_PHOTO=1` hides the UI (package art is made from the scene).
+fn photo_mode() -> bool {
+    cfg!(debug_assertions) && std::env::var("COMFORT_LAB_PHOTO").is_ok_and(|v| v == "1")
 }
 
 #[derive(Component)]

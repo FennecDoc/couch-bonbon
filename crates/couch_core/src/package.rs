@@ -82,11 +82,10 @@ pub(crate) fn resolve(launch: Option<&LaunchContext>, exe: Option<&Path>, compil
     }
     r.namespace = m.capabilities.save_namespace.clone();
 
+    // No assets folder is fine for games that need none; `--self-check` reports required assets.
     let assets = package.root.join(ASSETS_DIR);
     if assets.is_dir() {
         r.asset_root = Some(absolute(&assets));
-    } else {
-        r.warnings.push(format!("package has no {ASSETS_DIR}/ folder at {}", assets.display()));
     }
     r.package = Some(package);
     r
@@ -161,12 +160,13 @@ save_namespace = "test_game"
     }
 
     #[test]
-    fn wrong_exe_and_missing_assets_warn() {
+    fn wrong_exe_warns_and_a_missing_assets_folder_does_not() {
         let dir = tempfile::tempdir().unwrap();
         let root = make_package(dir.path(), false);
         let r = resolve(None, Some(&root.join("bin").join("renamed")), "test_game");
         assert!(r.package.is_some() && r.asset_root.is_none());
-        assert_eq!(r.warnings.len(), 2, "{:?}", r.warnings);
+        assert_eq!(r.warnings.len(), 1, "{:?}", r.warnings);
+        assert!(r.warnings[0].contains("entrypoint"));
     }
 
     #[test]
