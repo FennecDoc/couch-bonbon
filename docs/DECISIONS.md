@@ -170,3 +170,13 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - Also in Phase 6: the launcher hint for a missing or silent controller, and extra log lines (D in the plan). The
   join countdown (C) waits for the owner's join-order check.
 
+
+## D-032 — Phase 6 approved and merged (2026-12-11)
+- The owner asked to merge Phase 6 into main. The merge is a fast-forward to the commit that adds this entry, made only
+  after CI (Linux and Windows) is green on that exact commit. The previous branch head 0861f5f was green (run
+  48706666085).
+- Merged: A (keyboard backup in release builds), B (controller hint), D (log lines for the "screen flash"). C (fairer
+  joining) is not built; it waits for the owner's join-order check and can follow in a later phase.
+- Still waiting for the hardware test: the keyboard on the Windows release build, the hint with a USB Pro Controller,
+  the 2-second grace at start, the flash, and the Phase 5 checks (D-030).
+- Next: Phase 7 (laptop heat, first-launch hardware detection), planned separately.
