@@ -102,3 +102,68 @@ fn update_calm(
     }
     debug!("launcher {}", if want { "calm (about 30 updates a second)" } else { "active (full rate)" });
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::time::TimeUpdateStrategy;
+
+    use super::*;
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
+            .init_resource::<CouchInput>()
+            .init_resource::<Running>()
+            .init_resource::<PerfPaused>()
+            .insert_resource(WinitSettings::game())
+            .add_message::<WindowResized>()
+            .add_message::<WindowFocused>()
+            .add_plugins(CalmPlugin);
+        app
+    }
+
+    fn calm(app: &App) -> bool {
+        app.world().resource::<UiCalm>().0
+    }
+
+    fn mode(app: &App) -> String {
+        format!("{:?}", app.world().resource::<WinitSettings>().focused_mode)
+    }
+
+    fn run(app: &mut App, secs: f32) {
+        for _ in 0..(secs * 10.0) as u32 {
+            app.update();
+        }
+    }
+
+    #[test]
+    fn idles_into_calm_and_wakes_on_input_or_change() {
+        let mut app = app();
+        let full = format!("{:?}", WinitSettings::game().focused_mode);
+        run(&mut app, 1.5);
+        assert!(!calm(&app));
+        assert_eq!(mode(&app), full);
+        run(&mut app, 1.0);
+        assert!(calm(&app), "calm after 2 s without input or change");
+        assert_eq!(mode(&app), format!("{:?}", calm_mode().focused_mode));
+        assert!(app.world().resource::<PerfPaused>().0, "pacing stats pause while calm");
+
+        // Input wakes it at once.
+        app.world_mut().resource_mut::<CouchInput>().raw_move_stick = Vec2::X;
+        app.update();
+        assert!(!calm(&app));
+        assert_eq!(mode(&app), full);
+        assert!(!app.world().resource::<PerfPaused>().0);
+        app.world_mut().resource_mut::<CouchInput>().raw_move_stick = Vec2::ZERO;
+
+        // Something visible changing keeps it awake.
+        run(&mut app, 2.5);
+        assert!(calm(&app));
+        app.world_mut().spawn((Node::default(), Text::new("hint")));
+        app.update();
+        assert!(!calm(&app), "a new or changed node wakes it");
+    }
+}

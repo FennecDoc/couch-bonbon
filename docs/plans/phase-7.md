@@ -27,11 +27,11 @@ join-order check confirms the cause**; its plan is unchanged (`phase-6.md`).
 |---|---|---|
 | Contract 0.1.3 `[graphics]` | Done | 8 tests (cap divides the refresh rate, round trip, unknown values → Auto, the player's choice wins, memory bounded); save merge keeps removals; 0.1.0–0.1.3 accept each other |
 | A. Frame cap | Done | 4 tests (Fifo at refresh = no limiter, Low latency always capped, steady rhythm, lateness against the cap); log `frame cap: 60.0 fps`; CI prints Windows sleep precision |
-| B. Calm launcher | Done | ~31 updates/s when idle on the virtual screen (full rate before: ~40 there, 60 on a 60 Hz TV); a stick flick and a D-pad tap while calm both moved the selection; flick test fails without the fix |
-| C. Tiers | Done | 3 app tests (cameras, lights, shadow map; a game's later change kept; Auto = Medium until detected); `rover-tiers.png`; Firefly MSAA comparison `firefly-medium-vs-high.png` |
-| D. Detection | Done (rule provisional) | rule and vendor-fallback tests; log line with adapter, screen, tier and reason (here: llvmpipe → Low, "software renderer") |
+| B. Calm launcher | Done | ~31 updates/s when idle on the virtual screen (full rate before: ~40 there, 60 on a 60 Hz TV); a stick flick and a D-pad tap while calm both moved the selection; flick test fails without the fix; letting go of a held stick is not another step (test, found in review); a flick in the first update after a game doesn't reach the launcher (test); calm switching tested headless (idle → calm, input or a visible change → full rate) |
+| C. Tiers | Done | 3 app tests (cameras, lights, shadow map; a game's later change kept; Auto = Medium until detected); `rover-tiers.png`, `comfortlab-low-vs-high.png`; Firefly MSAA comparison `firefly-medium-vs-high.png`. On Low the Glow limit row has no effect (glow is off). |
+| D. Detection | Done (rule provisional; by pixel count, so 1920×1200 counts as 1080p) | rule and vendor-fallback tests; log line with adapter, screen, tier and reason (here: llvmpipe → Low, "software renderer") |
 | D2. First launch line | Done | "Graphics set to High for this computer — change it in Settings" on first run, not on the next |
-| E. Step-down | Done | test of the threshold; end to end with `COUCH_FAKE_GPU=discrete COUCH_FORCE_LATE=1`: lowered to Medium after 15 s, remembered on the next start (`rover-step-down-notice.png`) |
+| E. Step-down | Done | headless test of every guard (fires after the 15 s settle, one tier at a time; never at Low, on a software renderer, in the launcher, while paused, or on a chosen tier); end to end **without forcing** (`COUCH_FAKE_GPU=discrete`, Rover at ~6 fps): High → Medium → Low, 15 s apart, each with its notice; remembered on the next start (`rover-step-down-notice.png`) |
 | F. Settings rows | Done | test; `game-settings-graphics.png` (100%, 175%), `launcher-settings-graphics.png` (shows the last game's detection) |
 | Small per-frame savings | Done | Firefly HUD writes only changes; display info compared directly; perf env var read once |
 | Measured here (CPU stands in for drawing: software renderer) | Done | Rover with one player, 15 s: Phase 6 ~5.8 fps vs Phase 7 Auto (Low here) ~17 fps for the same CPU time (about a third of the work per frame); Phase 7 High ~6.3 fps (about 8% less per frame). Idle launcher in a window, 15 s: 50 → 37 CPU-s (−27%), steady at 31 updates a second. At full screen both launchers are limited to ~40 frames a second by software drawing, so no difference shows there. |
@@ -43,6 +43,12 @@ join-order check confirms the cause**; its plan is unchanged (`phase-6.md`).
   step-down for the hardware in use.
 - Reset to defaults keeps what is known about the hardware (detections and step-downs).
 - The tiers' frame cap row was dropped from the table: the cap is the same on every tier (A).
+- **High is only a little lighter than before** (about 8% less work per frame here): on a laptop with a graphics card
+  and a 60 Hz screen, where the cap changes nothing, games on Auto (High) run about as hot as in Phase 6. Medium and
+  Low are much lighter. The laptop log decides whether Auto should pick Medium there.
+- Found in the advisor's review and fixed: the step-down needed 480 frames in its window, so a game below 48 fps could
+  never step down (now 30 frames; the 15 s settle guarantees a full window); letting go of a held stick could move the
+  selection again in calm mode (a flick now counts only from a centred stick).
 - Debug-only `COUCH_FAKE_GPU=discrete|integrated` and `COUCH_FORCE_LATE=1` were added to check detection and the
   step-down on the software renderer.
 

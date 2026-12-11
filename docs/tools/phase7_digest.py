@@ -89,14 +89,14 @@ s.append(table([
     ["<b>Calm launcher</b>", "When nothing moves for 2 seconds, the launcher draws about 30 times a second instead of "
      "continuously; any button brings it back at once. It uses the power-saving graphics chip and skips edge smoothing "
      "on its flat menus."],
-    ["<b>Graphics tiers</b>", "Settings → <b>Graphics</b>: Auto, Low, Medium, High. Every tier is lighter than before "
-     "(fewer shadow passes, shadows only as far as the game needs); Low also drops shadows and glow, High keeps smooth "
-     "edges. Your choice always wins."],
+    ["<b>Graphics tiers</b>", "Settings → <b>Graphics</b>: Auto, Low, Medium, High. Medium and Low are much lighter than "
+     "before (fewer shadow passes, no edge smoothing; Low also drops shadows and glow). High is only a little lighter "
+     "(about 8% here), so a graphics-card laptop on Auto runs about as before. Your choice always wins."],
     ["<b>Detection</b>", "Each game looks at the graphics chip it runs on and the screen: graphics card → High; built-in "
-     "chip → Medium at 1080p or below, Low above. It re-detects after a new TV or docking, and says once: “Graphics set "
+     "chip → Medium up to 1920×1200, Low above. It re-detects after a new TV or docking, and says once: “Graphics set "
      "to Medium for this computer — change it in Settings”."],
     ["<b>Step-down</b>", "On Auto, a game that keeps missing frames lowers quality one step, says so once, and "
-     "remembers it for this computer. Choosing Auto again in Settings detects again."],
+     "remembers it for this computer (judged on at least 30 frames, so slow games count too). Choosing Auto again in Settings detects again."],
 ], [30 * mm, W - 30 * mm]))
 
 s.append(P("What was checked here (Linux, virtual screen)", h))
@@ -107,8 +107,8 @@ s.append(Spacer(1, 4))
 left = bullets([
     f"Automated tests pass ({MEAS['tests']}), lint and style clean, also for Windows. New: the frame cap's rhythm, the tier "
     "rules, tiers reaching cameras and lights, the step-down threshold, settings rows, old and new versions working "
-    "together.",
-    "A quick stick flick or D-pad tap while the launcher is calm still moves the selection (a test fails without the fix).",
+    "together, a slow game stepping down only where allowed, the calm launcher waking.",
+    "A quick stick flick or D-pad tap while the launcher is calm still moves the selection (a test fails without the fix); letting go of a held stick is not an extra step.",
     "End to end: first run says “Graphics set to High”; with every frame forced late it lowered to Medium after 15 s, "
     "and the next start remembered Medium without a new message.",
     "The launcher's Settings shows what the last game detected.",

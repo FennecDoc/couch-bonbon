@@ -199,11 +199,13 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   (Off / Off / 4x), directional-light shadows (off / 1 cascade 1024² / 2 cascades 2048², reaching `ShadowReach`,
   default 80 m), bloom (off / on / on). Every tier is lighter than Bevy's defaults. The player's choice always wins.
 - Each app detects its own tier from its own GPU adapter and monitor (the launcher and a game can use different chips).
-  Provisional rule: software or virtual GPU, or a built-in chip above 1080p → Low; a built-in chip at 1080p or below,
-  or an unknown kind → Medium; a graphics card → High. Re-detected at every start and when the monitor changes.
+  Provisional rule: software or virtual GPU, or a built-in chip on more pixels than 1920×1200 → Low; a built-in chip
+  on 1920×1200 or fewer, or an unknown kind → Medium; a graphics card → High. Medium and Low are much lighter than
+  before; High only a little (about 8% here), so a graphics-card laptop on a 60 Hz screen runs about as before on Auto.
+  Re-detected at every start and when the monitor changes.
 - Games record what they detected (shown in the launcher's settings) and say once per new hardware which tier Auto
-  chose. On Auto, a game with more than 20% late frames over a full 10 s window drops one tier and remembers it for
-  that hardware; never in the launcher, on a software renderer, at Low, while paused or unfocused, or within 15 s of a
+  chose. On Auto, a game with more than 20% late frames over a full 10 s window (at least 30 frames) drops one tier
+  and remembers it for that hardware; never in the launcher, on a software renderer, at Low, while paused or unfocused, or within 15 s of a
   change. Choosing Auto again in Settings forgets the step-down ("detect again").
 - `[graphics]` is additive; unknown values fall back to Auto; per-hardware memory is stored as arrays so removals
   survive the save merge. Contract **0.1.3**; every 0.1.x accepts every other.

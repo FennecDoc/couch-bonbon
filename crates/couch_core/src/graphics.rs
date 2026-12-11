@@ -60,13 +60,14 @@ impl GpuKind {
 }
 
 /// The detection rule (provisional until calibrated with the owner's laptop log):
-/// - Low: a CPU or virtual adapter, or an integrated chip above 1080p;
-/// - Medium: an integrated chip at 1080p or below, or an unknown kind;
+/// - Low: a CPU or virtual adapter, or an integrated chip on more pixels than 1920×1200;
+/// - Medium: an integrated chip on 1920×1200 pixels or fewer, or an unknown kind;
 /// - High: a discrete graphics card.
 ///
 /// Returns the tier and a short reason for the log.
-pub fn detect_tier(kind: GpuKind, screen_height: u32) -> (QualityTier, &'static str) {
-    let above_1080p = screen_height > 1080;
+pub fn detect_tier(kind: GpuKind, screen: UVec2) -> (QualityTier, &'static str) {
+    // By pixel count, so a 1920×1200 laptop panel counts as "1080p" and 2560×1440 doesn't.
+    let above_1080p = screen.x as u64 * screen.y as u64 > 1920 * 1200;
     match kind {
         GpuKind::Cpu => (QualityTier::Low, "software renderer"),
         GpuKind::Virtual => (QualityTier::Low, "virtual GPU"),
@@ -207,7 +208,7 @@ fn detect(adapter: Option<Res<RenderAdapterInfo>>, display: Res<DisplayInfo>, mu
             _ => {}
         }
     }
-    let (tier, reason) = detect_tier(kind, screen.y);
+    let (tier, reason) = detect_tier(kind, screen);
     info!(
         "graphics: {:?} ({:?}, vendor {:04x}, device {:04x}, {backend}, driver {:?}) on {}x{} @ {} → {} ({reason})",
         adapter.name,
@@ -341,11 +342,14 @@ struct StepDown {
 }
 
 /// Whether a game should step down: enough frames in the window, and too many of them late.
-pub fn should_step_down(late: usize, frames: usize, target_hz: Option<f32>) -> bool {
-    // At least 80% of a full 10-second window of frames (or 100 if the rate is unknown).
-    let min_frames = target_hz.map_or(100, |hz| (hz * 10.0 * 0.8) as usize).max(30);
-    frames >= min_frames && late as f32 > frames as f32 * STEP_DOWN_LATE_SHARE
+pub fn should_step_down(late: usize, frames: usize) -> bool {
+    // The 15 s settle already guarantees a full 10 s window; a slow game has few frames in
+    // it (6 fps = 60 frames), which is exactly when it should step down.
+    frames >= MIN_JUDGED_FRAMES && late as f32 > frames as f32 * STEP_DOWN_LATE_SHARE
 }
+
+/// Fewer frames than this in the window is too little to judge.
+const MIN_JUDGED_FRAMES: usize = 30;
 
 /// Automatic step-down (Phase 7): on Auto, a game that keeps missing frames drops one tier,
 /// says so once, and remembers it for this hardware. Never in the launcher, on a software
@@ -393,7 +397,7 @@ fn step_down(
     } else {
         (pacing.late, pacing.frames)
     };
-    if !should_step_down(late, frames, pacing.target_hz) {
+    if !should_step_down(late, frames) {
         return;
     }
     warn!(
@@ -469,16 +473,18 @@ mod tests {
     fn the_rule_table() {
         use GpuKind::*;
         use QualityTier::*;
-        let t = |k, h| detect_tier(k, h).0;
-        assert_eq!(t(Cpu, 1080), Low);
-        assert_eq!(t(Virtual, 720), Low);
-        assert_eq!(t(Integrated, 2160), Low);
-        assert_eq!(t(Integrated, 1440), Low);
-        assert_eq!(t(Integrated, 1080), Medium);
-        assert_eq!(t(Integrated, 720), Medium);
-        assert_eq!(t(Unknown, 2160), Medium);
-        assert_eq!(t(Discrete, 2160), High);
-        assert_eq!(t(Discrete, 1080), High);
+        let t = |k, w, h| detect_tier(k, UVec2::new(w, h)).0;
+        assert_eq!(t(Cpu, 1920, 1080), Low);
+        assert_eq!(t(Virtual, 1280, 720), Low);
+        assert_eq!(t(Integrated, 3840, 2160), Low);
+        assert_eq!(t(Integrated, 2560, 1440), Low);
+        assert_eq!(t(Integrated, 2560, 1600), Low);
+        assert_eq!(t(Integrated, 1920, 1200), Medium, "a 16:10 laptop panel");
+        assert_eq!(t(Integrated, 1920, 1080), Medium);
+        assert_eq!(t(Integrated, 1366, 768), Medium);
+        assert_eq!(t(Unknown, 3840, 2160), Medium);
+        assert_eq!(t(Discrete, 3840, 2160), High);
+        assert_eq!(t(Discrete, 1920, 1080), High);
     }
 
     #[test]
@@ -579,14 +585,59 @@ mod tests {
         assert_eq!(app.world().resource::<GraphicsTier>().tier, QualityTier::Medium);
     }
 
+    /// A game on Auto whose every frame is late, 1 s per update; returns the remembered
+    /// step-down for its hardware after `secs`.
+    fn run_slow_game(
+        kind: GpuKind,
+        detected: QualityTier,
+        setup: impl FnOnce(&mut App),
+        secs: u32,
+    ) -> Option<QualityTier> {
+        let mut app = app(QualityPref::Auto);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs(1)))
+            .insert_resource(FramePacing { late: 60, frames: 60, target_hz: Some(60.0), ..default() })
+            .init_resource::<CouchPaused>();
+        {
+            let mut t = app.world_mut().resource_mut::<GraphicsTier>();
+            t.detected = Some(detected);
+            t.kind = Some(kind);
+            t.fingerprint = "fp".into();
+        }
+        setup(&mut app);
+        for _ in 0..secs {
+            app.update();
+        }
+        app.world().resource::<Comfort>().settings.graphics.stepped_down_for("fp")
+    }
+
     #[test]
-    fn step_down_needs_a_full_window_and_many_late_frames() {
-        // 60 fps target: at least 480 frames in the window.
-        assert!(!should_step_down(400, 400, Some(60.0)), "not a full window yet");
-        assert!(!should_step_down(100, 600, Some(60.0)), "17% late is tolerated");
-        assert!(should_step_down(130, 600, Some(60.0)));
-        assert!(!should_step_down(0, 0, None));
-        assert!(should_step_down(50, 120, None));
+    fn a_slow_game_steps_down_after_settling_and_only_where_allowed() {
+        use QualityTier::*;
+        assert_eq!(run_slow_game(GpuKind::Discrete, High, |_| {}, 10), None, "waits 15 s after a tier change");
+        assert_eq!(run_slow_game(GpuKind::Discrete, High, |_| {}, 20), Some(Medium));
+        assert_eq!(run_slow_game(GpuKind::Discrete, High, |_| {}, 40), Some(Low), "one tier at a time, 15 s apart");
+        assert_eq!(run_slow_game(GpuKind::Integrated, Low, |_| {}, 40), None, "nothing below Low");
+        assert_eq!(run_slow_game(GpuKind::Cpu, Medium, |_| {}, 40), None, "never on a software renderer");
+        let launcher = |app: &mut App| {
+            app.insert_resource(LauncherGraphics);
+        };
+        assert_eq!(run_slow_game(GpuKind::Discrete, High, launcher, 40), None, "never in the launcher");
+        let paused = |app: &mut App| app.world_mut().resource_mut::<CouchPaused>().0 = true;
+        assert_eq!(run_slow_game(GpuKind::Discrete, High, paused, 40), None, "never while paused");
+        let chosen = |app: &mut App| {
+            app.world_mut().resource_mut::<Comfort>().settings.graphics.quality = QualityPref::Fixed(High);
+        };
+        assert_eq!(run_slow_game(GpuKind::Discrete, High, chosen, 40), None, "a chosen tier is never changed");
+    }
+
+    #[test]
+    fn step_down_needs_many_late_frames() {
+        assert!(should_step_down(60, 60), "a game at 6 fps, every frame late, steps down");
+        assert!(should_step_down(400, 400));
+        assert!(!should_step_down(100, 600), "17% late is tolerated");
+        assert!(should_step_down(130, 600));
+        assert!(!should_step_down(20, 20), "too few frames to judge");
+        assert!(!should_step_down(0, 0));
     }
 
     #[test]

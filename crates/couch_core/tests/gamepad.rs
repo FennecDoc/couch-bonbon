@@ -176,6 +176,37 @@ fn a_stick_flicked_within_one_frame_still_moves() {
     assert_eq!(input(&app).nav(), None);
 }
 
+/// Letting go of a held stick: a real stick springs back through middle values, which can
+/// all arrive in one update. That is not a new flick.
+#[test]
+fn releasing_a_held_stick_is_not_another_step() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    axis(&mut app, ds, GamepadAxis::LeftStickX, 0.9);
+    assert_eq!(input(&app).nav(), Some(CompassOctant::East), "holding moves once");
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickX, 0.6);
+    assert_eq!(input(&app).nav(), None, "springing back moved again");
+    assert_eq!(input(&app).device(PadId::Gamepad(ds)).unwrap().nav(), None);
+    // Centred now: the next flick counts again.
+    app.update();
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickX, 0.9);
+    assert_eq!(input(&app).nav(), Some(CompassOctant::East));
+}
+
+/// A flick in the first update after a game ends doesn't reach the launcher: the
+/// suspension's clean-frame wait covers sticks too.
+#[test]
+fn a_flick_right_after_a_game_ends_does_not_move() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    suspend(&mut app, true);
+    app.update();
+    suspend(&mut app, false);
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickX, 0.9);
+    assert_eq!(input(&app).nav(), None);
+    assert!(input(&app).suspended(), "a flick isn't a clean frame");
+}
+
 fn flick_in_one_frame(app: &mut App, pad: Entity, a: GamepadAxis, v: f32) {
     use bevy::input::gamepad::{RawGamepadAxisChangedEvent, RawGamepadEvent};
     for v in [v, 0.0] {

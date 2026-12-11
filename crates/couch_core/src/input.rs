@@ -528,7 +528,10 @@ pub(crate) fn update_couch_input(
         if dpad != Vec2::ZERO {
             state.move_stick = dpad.normalize_or_zero();
         }
-        let tap = dpad_tap(pad).or_else(|| stick_tap(entity));
+        // A flick counts only from a centred stick: letting go of a held stick springs
+        // back through middle values, which is not a new step.
+        let flick = stick_tap(entity).filter(|_| state.nav_held.is_none());
+        let tap = dpad_tap(pad).or(flick);
         state.update_nav(state.move_stick, tap, dt);
     }
     if keyboard {
@@ -599,8 +602,10 @@ pub(crate) fn update_couch_input(
 
     let mut dir_vec = Vec2::ZERO;
     let mut tap = None;
+    let mut flick = None;
     for (entity, pad) in &gamepads {
-        tap = tap.or(dpad_tap(pad)).or_else(|| stick_tap(entity));
+        tap = tap.or(dpad_tap(pad));
+        flick = flick.or_else(|| stick_tap(entity));
         for action in CouchAction::ALL {
             let b = action.gamepad_button();
             if pad.just_pressed(b) {
@@ -667,6 +672,11 @@ pub(crate) fn update_couch_input(
             dir_vec = kv;
         }
         tap = tap.or(key_tap(&keys));
+    }
+
+    // A flick counts only from a centred stick (see the per-pad state).
+    if input.nav_held.is_none() {
+        tap = tap.or(flick);
     }
 
     // Navigation with hold-to-repeat.
