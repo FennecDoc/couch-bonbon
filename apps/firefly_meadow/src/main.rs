@@ -663,22 +663,23 @@ fn update_hud(
     mut caught: Query<(&CaughtText, &mut Text), (Without<JarText>, Without<TimerText>, Without<CountdownText>)>,
 ) {
     let Some(m) = meadow else { return };
+    // Write only real changes, so the HUD isn't laid out again every frame.
     for mut t in &mut jar {
-        t.0 = format!("Jar {}", m.jar);
+        t.set_if_neq(Text(format!("Jar {}", m.jar)));
     }
     let secs = m.time_left.ceil().max(0.0) as u32;
     for mut t in &mut timer {
-        t.0 = format!("{}:{:02}", secs / 60, secs % 60);
+        t.set_if_neq(Text(format!("{}:{:02}", secs / 60, secs % 60)));
     }
     for mut t in &mut countdown {
-        t.0 = match state.get() {
+        t.set_if_neq(Text(match state.get() {
             AppState::Countdown => format!("{}", m.countdown.ceil().max(1.0) as u32),
             _ => String::new(),
-        };
+        }));
     }
     for (c, mut t) in &mut caught {
         if let Some(l) = m.lanterns.iter().find(|l| l.slot == c.0) {
-            t.0 = l.caught.to_string();
+            t.set_if_neq(Text(l.caught.to_string()));
         }
     }
 }

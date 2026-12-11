@@ -118,6 +118,7 @@ fn sample(
     mut samples: ResMut<Samples>,
     mut pacing: ResMut<FramePacing>,
     mut log: ResMut<SessionLog>,
+    mut verbose: Local<Option<bool>>,
 ) {
     let now = time.elapsed_secs();
     if focus.read().count() > 0 || paused.0 {
@@ -147,7 +148,7 @@ fn sample(
         pacing.late = late;
         pacing.frames = ms.len();
     }
-    let verbose = std::env::var("COUCH_PERF_LOG").is_ok_and(|v| v == "1");
+    let verbose = *verbose.get_or_insert_with(|| std::env::var("COUCH_PERF_LOG").is_ok_and(|v| v == "1"));
     if (verbose && now - samples.last_verbose >= 1.0) || now - samples.last_log >= 30.0 {
         samples.last_verbose = now;
         if now - samples.last_log >= 30.0 {

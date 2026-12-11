@@ -48,7 +48,7 @@ pub(crate) fn initial_window(title: &str, session: &CouchSession, comfort: &Comf
 }
 
 /// Display facts for diagnostics.
-#[derive(Resource, Default, Clone, Debug)]
+#[derive(Resource, Default, Clone, Debug, PartialEq)]
 pub struct DisplayInfo {
     pub monitor_name: Option<String>,
     pub monitor_size: UVec2,
@@ -122,9 +122,7 @@ pub(crate) fn update_display_info(
         present_mode: Some(window.present_mode),
         ui_scale: ui_scale.0,
     };
-    if format!("{next:?}") != format!("{:?}", *info) {
-        *info = next;
-    }
+    info.set_if_neq(next);
 }
 
 #[cfg(test)]
