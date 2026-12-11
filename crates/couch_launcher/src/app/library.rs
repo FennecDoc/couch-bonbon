@@ -438,6 +438,7 @@ fn rebuild_library(
             });
 
             r.spawn(Node { flex_grow: 1.0, ..default() });
+            r.spawn(super::controller_hint::hint_node());
 
             if empty {
                 let mut msg = String::from("No games found yet.\nCouch Bonbon looks for game packages in:");

@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub mod art;
+pub mod controller_hint;
 pub mod handover;
 pub mod library;
 
@@ -99,7 +100,12 @@ impl Plugin for LauncherPlugin {
         app.insert_resource(MenuConfig::launcher())
             .insert_resource(Library::scan(roots))
             .insert_resource(LauncherData { paths, state, state_path })
-            .add_plugins((art::ArtPlugin, handover::HandoverPlugin, library::LibraryPlugin))
+            .add_plugins((
+                art::ArtPlugin,
+                handover::HandoverPlugin,
+                library::LibraryPlugin,
+                controller_hint::ControllerHintPlugin,
+            ))
             .add_systems(Startup, |mut commands: Commands| {
                 commands.spawn(Camera2d);
             })
