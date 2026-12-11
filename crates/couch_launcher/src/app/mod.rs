@@ -110,7 +110,7 @@ impl Plugin for LauncherPlugin {
             ))
             .add_systems(Startup, |mut commands: Commands| {
                 // Flat UI gains nothing from multisampling (Phase 7: less GPU work).
-                commands.spawn((Camera2d, Msaa::Off));
+                commands.spawn((Camera2d, Msaa::Off, couch_core::graphics::KeepMsaa));
             })
             .init_resource::<UnpackWorker>()
             .add_systems(Update, (update_system_lines, unpack_in_background));

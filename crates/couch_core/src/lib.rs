@@ -24,6 +24,7 @@ pub mod diagnostics;
 pub mod display;
 pub mod frame_cap;
 pub mod glyphs;
+pub mod graphics;
 pub mod input;
 pub mod join;
 pub mod lifeline;
@@ -239,6 +240,7 @@ impl Plugin for CouchCorePlugin {
                 join::JoinPlugin,
                 perf::PerfPlugin,
                 frame_cap::FrameCapPlugin,
+                graphics::GraphicsPlugin,
             ))
             .add_systems(Startup, glyphs::create_glyph_images)
             .add_systems(
@@ -289,9 +291,11 @@ pub struct AuthoredBloom(pub f32);
 fn enforce_bloom_ceiling(
     mut commands: Commands,
     comfort: Res<Comfort>,
+    tier: Option<Res<graphics::GraphicsTier>>,
     mut blooms: Query<(Entity, &mut Bloom, Option<&AuthoredBloom>)>,
 ) {
-    let ceiling = comfort.settings.flags.bloom_ceiling;
+    // The graphics tier can switch bloom off (Low, Phase 7).
+    let ceiling = comfort.settings.flags.bloom_ceiling * tier.map_or(1.0, |t| graphics::bloom_factor(t.tier));
     for (entity, mut bloom, authored) in &mut blooms {
         let base = match authored {
             Some(a) => a.0,
