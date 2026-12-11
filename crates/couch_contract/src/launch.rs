@@ -97,6 +97,16 @@ mod tests {
     }
 
     #[test]
+    fn contract_0_1_0_and_0_1_1_accept_each_other() {
+        let (old, new) = (semver::Version::new(0, 1, 0), semver::Version::new(0, 1, 1));
+        for (launcher, game) in [(&old, &new), (&new, &old)] {
+            let mut c = ctx();
+            c.contract_version = launcher.clone();
+            assert!(LaunchContext::from_env_value_for(&c.to_env_value(), game).is_ok(), "{launcher} -> {game}");
+        }
+    }
+
+    #[test]
     fn rejects_garbage() {
         assert!(LaunchContext::from_env_value("{nope").is_err());
     }

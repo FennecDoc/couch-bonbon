@@ -386,6 +386,8 @@ target_fps = 60
         use Mismatch::*;
         let cases: &[(&str, &str, Option<Mismatch>)] = &[
             ("^0.1", "0.1.0", None),
+            ("^0.1", "0.1.1", None),
+            (">=0.1.0, <0.2.0", "0.1.1", None),
             (">=0.1, <0.2", "0.1.7", None),
             ("=0.1.0", "0.1.0", None),
             ("^0.1.0-alpha.1", "0.1.0", None),

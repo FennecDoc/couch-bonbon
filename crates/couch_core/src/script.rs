@@ -5,6 +5,7 @@
 //! - `COUCH_SCRIPT="1.0 0 tap South; 2.0 1 press DPadLeft; 2.2 1 release DPadLeft; 3 0 axis LeftStickX 0.8"`
 //!   sends button and axis changes at the given seconds since startup. `tap` releases
 //!   after 0.1 s. Names are Bevy's `GamepadButton` / `GamepadAxis` variants.
+//!   `4.0 1 disconnect` unplugs controller 1 (to test reconnecting).
 //!
 //! Events go through Bevy's real gamepad pipeline, exactly like `bevy_gilrs` delivers them.
 
@@ -20,6 +21,7 @@ use bevy::{
 enum Op {
     Button(GamepadButton, f32),
     Axis(GamepadAxis, f32),
+    Disconnect,
 }
 
 #[derive(Resource, Default)]
@@ -108,6 +110,7 @@ fn parse(script: &str) -> Result<Vec<(f32, usize, Op)>, String> {
             }
             (Some("press"), Some(b)) => steps.push((t, pad, Op::Button(button_named(b).ok_or_else(bad)?, 1.0))),
             (Some("release"), Some(b)) => steps.push((t, pad, Op::Button(button_named(b).ok_or_else(bad)?, 0.0))),
+            (Some("disconnect"), None) => steps.push((t, pad, Op::Disconnect)),
             (Some("axis"), Some(a)) => {
                 let v: f32 = w.get(4).and_then(|v| v.parse().ok()).ok_or_else(bad)?;
                 steps.push((t, pad, Op::Axis(axis_named(a).ok_or_else(bad)?, v)));
@@ -147,6 +150,11 @@ fn run_script(
         raw.write(match op {
             Op::Button(b, v) => RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(entity, b, v)),
             Op::Axis(a, v) => RawGamepadEvent::Axis(RawGamepadAxisChangedEvent::new(entity, a, v)),
+            Op::Disconnect => {
+                let ev = GamepadConnectionEvent::new(entity, GamepadConnection::Disconnected);
+                conn.write(ev.clone());
+                RawGamepadEvent::Connection(ev)
+            }
         });
     }
 }
@@ -162,6 +170,7 @@ mod tests {
         assert_eq!(s[0], (1.0, 0, Op::Button(GamepadButton::South, 1.0)));
         assert_eq!(s[1].2, Op::Button(GamepadButton::South, 0.0));
         assert_eq!(s[2], (2.0, 1, Op::Axis(GamepadAxis::LeftStickX, 0.5)));
+        assert_eq!(parse("3 1 disconnect").unwrap(), vec![(3.0, 1, Op::Disconnect)]);
         assert!(parse("1 0 tap Nope").is_err());
         assert!(parse("x 0 tap South").is_err());
     }

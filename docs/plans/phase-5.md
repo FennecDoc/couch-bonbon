@@ -26,7 +26,7 @@ Screenshots: `docs/screenshots/phase-5/`.
   answers on the hardware test whether a launcher-side backup is possible.
 - Firefly Meadow's glows needed much lower opacity than planned (colours blend in linear space, so 6% looked like
   20%); the moon moved to the right so the launcher's title stays readable over the game's picture.
-- The release `README.txt` gets the freeze line and "Alt+F4 if even that doesn't work".
+- The release `README.txt` gets the freeze line and "Alt+F4, or Task Manager (Ctrl+Shift+Esc), if even that doesn't work".
 - Windows CI job time limit raised from 120 to 150 minutes for the fourth program.
 
 ## Exit criteria
@@ -80,7 +80,9 @@ can't see it, and the launcher's window is in the background.
   it. It changes to shared ownership: the thread checks for exit every 50 ms (`try_wait`), and a `kill()` call is
   added. Normal exits still go through the same channel and wake the launcher at once.
 - `supervisor.rs` `kill()` is used in Phase 5 only by the checks, to end a test game that overran its time limit.
-- `handover.rs` gets only the new notice text for exit 79. **The focus-return code (window focus request,
+- `handover.rs` gets only a counter of controller input that reaches the launcher in the background while a game
+  runs, written to the log when the game ends (the exit-79 notice text lives in `crash.rs` and `library.rs`).
+  **The focus-return code (window focus request,
   minimise/restore fallback) is not changed**, so the hardware test still checks it as built in Phase 3 (D-024).
   Input suspension is unchanged: the launcher's normal input stays off while the game runs and still waits for one
   clean frame (nothing held) after the game ends, so the held buttons don't act in the library.

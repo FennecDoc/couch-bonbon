@@ -103,6 +103,8 @@ pub struct LifelineOptions<'a> {
     pub log_path: &'a Path,
     /// `--freeze-test=hold`: pretend a controller holds the buttons from one second after start.
     pub simulate_hold: bool,
+    /// The launcher's process, allowed to take the foreground back before the game ends.
+    pub launcher_pid: Option<u32>,
 }
 
 /// Start the lifeline thread. Errors are logged and leave the game running as before.
@@ -122,6 +124,7 @@ pub fn start(opts: LifelineOptions) {
         outputs.push(f);
     }
     let simulate = opts.simulate_hold;
+    let launcher_pid = opts.launcher_pid;
     let spawned = std::thread::Builder::new().name("couch-lifeline".into()).spawn(move || {
         let mut pads = match gilrs::GilrsBuilder::new().build() {
             Ok(g) => Some(g),
@@ -156,6 +159,8 @@ pub fn start(opts: LifelineOptions) {
                         age.as_secs_f32()
                     ),
                 );
+                // As after a crash: let the launcher bring its window back to the front.
+                crate::platform::allow_launcher_foreground(launcher_pid);
                 crate::platform::exit_now(CLOSED_BY_PLAYER_EXIT);
             }
             // Nothing held and no reader: nothing more to watch.

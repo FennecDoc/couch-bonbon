@@ -122,7 +122,7 @@ s.append(P("Defaults you can veto", h))
 s.extend(bullets([
     "<b>The hold closes only a game that has stopped drawing</b> (D-028); a running game ignores it.",
     "<b>Firefly Meadow ships in the release zip</b> (D-028).",
-    "No launcher-side backup yet: a game frozen so hard that its own watcher stops too still needs Alt+F4 (as before).",
+    "No launcher-side backup yet: a game frozen so hard that its own watcher stops too still needs Alt+F4 or Task Manager (Ctrl+Shift+Esc), as before.",
 ], sbullet))
 
 # ---------------- page 2 ----------------
@@ -151,7 +151,7 @@ checks = [
      "<b>Create + Options</b> (DualSense) for 3 seconds: the launcher comes back saying “You closed Comfort Lab with the "
      "controller”. Repeat with the Switch Pro (<b>− and +</b>). Then, in a running game, hold the same two buttons for 5 "
      "seconds: nothing should close (the pause menu may open). If the frozen game does not close, note what Windows shows "
-     "(“Not Responding”?) and close it with Alt+F4."),
+     "(“Not Responding”?) and close it with Alt+F4 or, if that does nothing, Task Manager (Ctrl+Shift+Esc)."),
     ("5 · Firefly Meadow", "<b>New.</b> Play a round alone and one with two controllers: lanterns follow the sticks, fireflies are "
      "caught, the jar counts, results show. Night dimming and blue light filter change the picture; text fits at 175%."),
     ("6 · .couch game", "From the same CI run download <font name='Mono'>couch-files</font> and unzip it. Delete the folder "

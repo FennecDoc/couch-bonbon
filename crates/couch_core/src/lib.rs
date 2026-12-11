@@ -114,6 +114,7 @@ pub fn couch_app(config: CouchAppConfig) -> App {
             log_path: &boot.session.logs_dir.join("couch.log"),
             simulate_hold: freeze == Some(true)
                 || (cfg!(debug_assertions) && std::env::var("COUCH_LIFELINE_SIMULATE").is_ok_and(|v| v == "1")),
+            launcher_pid: boot.session.launch.as_ref().and_then(|l| l.launcher_pid),
         });
     }
     if self_check && crash {

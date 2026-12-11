@@ -122,4 +122,4 @@ A manifest's `runtime_version_req` says which Couch Bonbon versions the game was
 | other | Any other failure | "… closed unexpectedly" with the code in plain words |
 
 Games built with `couch_core` get 78 and 79 for free. A game that isn't built with
-`couch_core` can't be closed from the controller; Alt+F4 still works.
+`couch_core` can't be closed from the controller; Alt+F4 or Task Manager (Ctrl+Shift+Esc) still works.

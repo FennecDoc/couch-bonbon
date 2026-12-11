@@ -86,7 +86,7 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
   (Create + Options on a DualSense, − and + on a Switch controller). The game closes and the
   launcher says "You closed … with the controller." A game that is still running ignores this
   (use its pause menu to quit). Comfort Lab's menu has a **Freeze test** item to try it. If a
-  game is so stuck that even this doesn't work, Alt+F4 on the keyboard still closes it. To switch
+  game is so stuck that even this doesn't work, press Alt+F4 on the keyboard, or Ctrl+Shift+Esc to open Task Manager and end it there. To switch
   this off, set `lifeline = false` under `[input]` in `comfort.toml`.
 - More games: put a `.couch` file (or a package folder with `manifest.toml`) in
   `%APPDATA%\couch_bonbon\packages\`. A new `.couch` file shows as **Getting ready…** for a

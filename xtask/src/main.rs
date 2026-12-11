@@ -235,7 +235,8 @@ If something goes wrong
 If a game crashes, the launcher comes back and says what happened.
 If a game freezes (the picture stops), hold Select + Pause together for 3 seconds
 (Create + Options on a DualSense, - and + on a Switch controller) to close it.
-If even that doesn't work, close it with Alt+F4 on the keyboard.
+If even that doesn't work, press Alt+F4 on the keyboard, or Ctrl+Shift+Esc
+to open Task Manager and end the game there.
 Logs:
     %APPDATA%\\couch_bonbon\\saves\\launcher\\logs\\         the launcher (couch.log, panic.log)
     %APPDATA%\\couch_bonbon\\saves\\launcher\\logs\\games\\   each game's last run
@@ -560,6 +561,7 @@ mod tests {
         assert!(t.contains(r#""More info", then "Run anyway""#));
         assert!(t.contains(r".\couch_launcher.exe --check-launch"));
         assert!(t.contains("hold Select + Pause together for 3 seconds"));
+        assert!(t.contains("Ctrl+Shift+Esc"));
         assert!(!t.contains(r"\\"));
     }
 }

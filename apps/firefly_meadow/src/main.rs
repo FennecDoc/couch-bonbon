@@ -18,7 +18,7 @@ use couch_core::{
     ui::{bold_text, hint_bar, text},
 };
 
-use sim::{Firefly, Gust, Lantern, Records, Rng};
+use sim::{Field, Firefly, Gust, Lantern, Records, Rng};
 
 #[derive(States, Default, Clone, Copy, Eq, PartialEq, Hash, Debug)]
 enum AppState {
@@ -60,6 +60,13 @@ fn main() {
         )
         .add_systems(OnEnter(AppState::Results), (finish_round, spawn_results).chain())
         .add_systems(Update, results_input.run_if(in_state(AppState::Results)).run_if(not_paused))
+        // A player who reconnects with another controller: show its name on their chip.
+        .add_systems(
+            Update,
+            spawn_hud
+                .run_if(resource_exists_and_changed::<PlayerSlots>)
+                .run_if(in_state(AppState::Countdown).or_else(in_state(AppState::Playing))),
+        )
         .add_systems(Update, (sway_grass, sync_visuals, update_hud, photo_mode));
     app.run();
 }
@@ -80,8 +87,9 @@ enum FlySlot {
 }
 
 struct LanternState {
+    /// Player index; the controller is looked up in [`PlayerSlots`] each frame, so a player
+    /// who reconnects with another controller keeps their lantern.
     slot: usize,
-    pad: PadId,
     lantern: Lantern,
     caught: u32,
 }
@@ -89,6 +97,8 @@ struct LanternState {
 /// The round in progress.
 #[derive(Resource)]
 struct Meadow {
+    /// Where lanterns and fireflies may go; leaves room for the HUD at this text size.
+    field: Field,
     lanterns: Vec<LanternState>,
     flies: Vec<FlySlot>,
     gusts: Vec<Gust>,
@@ -301,7 +311,7 @@ fn join_result(mut outcomes: MessageReader<JoinOutcome>, mut next: ResMut<NextSt
     }
 }
 
-fn leave_game(mut commands: Commands, hud: Query<Entity, With<HudRoot>>) {
+fn leave_game(mut commands: Commands, hud: Query<Entity, Or<(With<HudRoot>, With<LanternVisual>)>>) {
     for e in &hud {
         commands.entity(e).despawn();
     }
@@ -319,17 +329,19 @@ fn start_round(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<ColorMaterial>>,
     old: Query<Entity, With<LanternVisual>>,
+    comfort: Res<Comfort>,
 ) {
     for e in &old {
         commands.entity(e).despawn();
     }
     let rng = &mut rng.0;
     let players: Vec<(usize, PadId)> = slots.players().collect();
-    let spots = sim::start_spots(players.len());
+    let field = Field::for_ui_scale(comfort.settings.ui_scale);
+    let spots = sim::start_spots(players.len(), &field);
     let lanterns: Vec<LanternState> = players
         .iter()
         .zip(spots)
-        .map(|(&(slot, pad), pos)| LanternState { slot, pad, lantern: Lantern::new(pos), caught: 0 })
+        .map(|(&(slot, _), pos)| LanternState { slot, lantern: Lantern::new(pos), caught: 0 })
         .collect();
     let glow = meshes.add(Circle::new(sim::CATCH_RADIUS + 30.0));
     let ring = meshes.add(Annulus::new(sim::CATCH_RADIUS - 6.0, sim::CATCH_RADIUS));
@@ -353,8 +365,9 @@ fn start_round(
             });
     }
     commands.insert_resource(Meadow {
+        field,
         lanterns,
-        flies: (0..sim::FIREFLIES).map(|_| FlySlot::Flying(Firefly::new(rng))).collect(),
+        flies: (0..sim::FIREFLIES).map(|_| FlySlot::Flying(Firefly::new(rng, &field))).collect(),
         gusts: Vec::new(),
         gust_timer: sim::GUST_EVERY * 0.6,
         time_left: round_secs(),
@@ -381,11 +394,16 @@ fn run_countdown(time: Res<Time>, mut meadow: ResMut<Meadow>, mut next: ResMut<N
     }
 }
 
-fn steer_lanterns(time: Res<Time>, input: Res<CouchInput>, mut meadow: ResMut<Meadow>) {
+fn pad_of(slots: &PlayerSlots, slot: usize) -> Option<PadId> {
+    slots.slots.get(slot).copied().flatten()
+}
+
+fn steer_lanterns(time: Res<Time>, input: Res<CouchInput>, slots: Res<PlayerSlots>, mut meadow: ResMut<Meadow>) {
     let dt = time.delta_secs().min(0.1);
+    let field = meadow.field;
     for l in &mut meadow.lanterns {
-        let stick = input.player(l.pad).map(|p| p.move_stick).unwrap_or_default();
-        l.lantern.steer(stick, dt);
+        let stick = pad_of(&slots, l.slot).and_then(|pad| input.player(pad)).map(|p| p.move_stick).unwrap_or_default();
+        l.lantern.steer(stick, dt, &field);
     }
 }
 
@@ -396,7 +414,7 @@ fn drift_and_catch(time: Res<Time>, mut meadow: ResMut<Meadow>, mut rng: ResMut<
     // Gusts come and go.
     m.gust_timer -= dt;
     if m.gust_timer <= 0.0 && m.gusts.len() < MAX_GUSTS {
-        m.gusts.push(Gust::new(rng));
+        m.gusts.push(Gust::new(rng, &m.field));
         m.gust_timer = sim::GUST_EVERY * rng.range(0.7, 1.3);
     }
     for g in &mut m.gusts {
@@ -411,11 +429,11 @@ fn drift_and_catch(time: Res<Time>, mut meadow: ResMut<Meadow>, mut rng: ResMut<
             FlySlot::Waiting(t) => {
                 *t -= dt;
                 if *t <= 0.0 {
-                    *slot = FlySlot::Flying(Firefly::new(rng));
+                    *slot = FlySlot::Flying(Firefly::new(rng, &m.field));
                 }
             }
             FlySlot::Flying(f) => {
-                f.drift(rng, dt);
+                f.drift(rng, dt, &m.field);
                 f.phase += dt;
                 flying.push(f.clone());
                 index.push(i);
@@ -565,6 +583,7 @@ fn spawn_hud(
     fonts: Res<CouchFonts>,
     meadow: Res<Meadow>,
     input: Res<CouchInput>,
+    slots: Res<PlayerSlots>,
     old: Query<Entity, With<HudRoot>>,
 ) {
     for e in &old {
@@ -574,7 +593,8 @@ fn spawn_hud(
         .lanterns
         .iter()
         .map(|l| {
-            let family = input.device(l.pad).map(|d| d.family).unwrap_or_default();
+            let pad = pad_of(&slots, l.slot).unwrap_or(PadId::Keyboard);
+            let family = input.device(pad).map(|d| d.family).unwrap_or_default();
             let color = player_color(l.slot);
             (
                 Node {
@@ -589,7 +609,7 @@ fn spawn_hud(
                 BorderColor::all(color),
                 Children::spawn((
                     Spawn(bold_text(format!("P{}", l.slot + 1), theme::FONT_BODY, color, &fonts)),
-                    Spawn(text(device_label(l.pad, family), theme::FONT_MIN, theme::TEXT_DIM)),
+                    Spawn(text(device_label(pad, family), theme::FONT_MIN, theme::TEXT_DIM)),
                     Spawn((CaughtText(l.slot), bold_text("0", theme::FONT_BODY + 8.0, theme::TEXT, &fonts))),
                 )),
             )
