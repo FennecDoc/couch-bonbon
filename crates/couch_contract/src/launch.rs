@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn every_0_1_x_contract_accepts_every_other() {
-        let versions: Vec<_> = (0..=2).map(|p| semver::Version::new(0, 1, p)).collect();
+        let versions: Vec<_> = (0..=3).map(|p| semver::Version::new(0, 1, p)).collect();
         for launcher in &versions {
             for game in &versions {
                 let mut c = ctx();

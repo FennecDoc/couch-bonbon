@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ContractError;
+use crate::graphics::GraphicsSettings;
 
 /// Current on-disk schema version of `comfort.toml`.
 pub const COMFORT_SCHEMA: u32 = 1;
@@ -46,6 +47,8 @@ pub struct ComfortSettings {
     pub flags: ComfortFlags,
     pub input: InputSettings,
     pub display: DisplaySettings,
+    /// Graphics quality and frame cap (contract 0.1.3, D-034).
+    pub graphics: GraphicsSettings,
 }
 
 /// Cooperative accessibility flags: games are expected to honour these (D-007).
@@ -123,6 +126,7 @@ impl Default for ComfortSettings {
             flags: ComfortFlags::default(),
             input: InputSettings::default(),
             display: DisplaySettings::default(),
+            graphics: GraphicsSettings::default(),
         }
     }
 }
@@ -380,5 +384,35 @@ mod tests {
         assert_eq!(t["future_top"].as_integer(), Some(7));
         assert_eq!(t["flags"]["future_flag"].as_bool(), Some(true));
         assert!((ComfortSettings::load(&path).settings.ui_scale - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn forgetting_a_step_down_survives_the_save_merge() {
+        // Tables merge key by key on save; per-hardware memory is an array, so a removed
+        // entry stays removed ("Detect again").
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("comfort.toml");
+        let mut s = ComfortSettings::default();
+        s.graphics.record_step_down("a", crate::QualityTier::Low);
+        s.graphics.record_step_down("b", crate::QualityTier::Medium);
+        s.save(&path).unwrap();
+        let mut s = ComfortSettings::load(&path).settings;
+        s.graphics.forget_step_down("a");
+        s.save(&path).unwrap();
+        let back = ComfortSettings::load(&path).settings;
+        assert_eq!(back.graphics.stepped_down_for("a"), None);
+        assert_eq!(back.graphics.stepped_down_for("b"), Some(crate::QualityTier::Medium));
+    }
+
+    #[test]
+    fn files_without_graphics_get_the_defaults() {
+        let s = ComfortSettings::from_toml_str(
+            "gamma = 1.1
+[input]
+keyboard = false
+",
+        )
+        .unwrap();
+        assert_eq!(s.graphics, crate::GraphicsSettings::default());
     }
 }
