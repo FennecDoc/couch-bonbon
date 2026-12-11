@@ -10,12 +10,14 @@ use serde::{Deserialize, Serialize};
 
 /// Half the meadow's size.
 pub const HALF: Vec2 = Vec2::new(960.0, 540.0);
-/// Lanterns and fireflies keep this far from the edges.
+/// Lanterns and fireflies keep this far from the side edges.
 pub const MARGIN: f32 = 90.0;
-/// Room for the HUD at the top at 100 % text size; [`Field::for_ui_scale`] grows it.
-pub const TOP_MARGIN: f32 = 200.0;
-/// Room for the button hints at the bottom.
-pub const BOTTOM_MARGIN: f32 = 150.0;
+/// Height of the HUD at the top at 100 % text size (two rows of player chips with 4 players).
+pub const HUD_TOP: f32 = 185.0;
+/// Height of the button hints at the bottom at 100 % text size.
+pub const HUD_BOTTOM: f32 = 75.0;
+/// Space kept between a lantern's ring and the HUD.
+const HUD_GAP: f32 = 12.0;
 
 pub const ROUND_SECS: f32 = 90.0;
 /// Fireflies in the meadow at once; a caught one is replaced after a short while.
@@ -78,10 +80,13 @@ impl Default for Field {
 }
 
 impl Field {
-    /// The HUD grows with the player's text size (comfort `ui_scale`); keep lanterns below it.
+    /// The HUD grows with the player's text size (comfort `ui_scale`); keep whole lanterns
+    /// (centre plus ring) clear of it, at the top and at the bottom.
     pub fn for_ui_scale(ui_scale: f32) -> Self {
-        let top = TOP_MARGIN * ui_scale.clamp(1.0, 2.0);
-        Self { lo: Vec2::new(-HALF.x + MARGIN, -HALF.y + BOTTOM_MARGIN), hi: Vec2::new(HALF.x - MARGIN, HALF.y - top) }
+        let s = ui_scale.clamp(1.0, 2.0);
+        let top = HUD_TOP * s + CATCH_RADIUS + HUD_GAP;
+        let bottom = HUD_BOTTOM * s + CATCH_RADIUS + HUD_GAP;
+        Self { lo: Vec2::new(-HALF.x + MARGIN, -HALF.y + bottom), hi: Vec2::new(HALF.x - MARGIN, HALF.y - top) }
     }
     fn bounds(&self) -> (Vec2, Vec2) {
         (self.lo, self.hi)
@@ -257,35 +262,36 @@ impl Records {
 mod tests {
     use super::*;
 
-    const F: Field = Field {
-        lo: Vec2::new(-HALF.x + MARGIN, -HALF.y + BOTTOM_MARGIN),
-        hi: Vec2::new(HALF.x - MARGIN, HALF.y - TOP_MARGIN),
-    };
+    fn field() -> Field {
+        Field::default()
+    }
 
     #[test]
-    fn the_field_leaves_more_room_for_a_bigger_hud() {
-        assert_eq!(Field::default(), F);
-        let big = Field::for_ui_scale(1.75);
-        assert_eq!(big.hi.y, HALF.y - TOP_MARGIN * 1.75);
-        assert!(big.hi.y - big.lo.y > 400.0, "still room to play");
-        assert_eq!(Field::for_ui_scale(0.5), F, "never less than the default");
+    fn the_field_keeps_whole_lanterns_clear_of_a_bigger_hud() {
+        for scale in [1.0, 1.75, 2.0] {
+            let field = Field::for_ui_scale(scale);
+            assert!(HALF.y - (field.hi.y + CATCH_RADIUS) >= HUD_TOP * scale, "ring below the top HUD at {scale}");
+            assert!((field.lo.y - CATCH_RADIUS) + HALF.y >= HUD_BOTTOM * scale, "ring above the hints at {scale}");
+            assert!(field.hi.y - field.lo.y > 350.0, "still room to play at {scale}");
+        }
+        assert_eq!(Field::for_ui_scale(0.5), field(), "never less than the default");
     }
 
     #[test]
     fn a_lantern_reaches_full_speed_and_stays_in_the_meadow() {
         let mut l = Lantern::new(Vec2::ZERO);
         for _ in 0..60 {
-            l.steer(Vec2::X, 1.0 / 60.0, &F);
+            l.steer(Vec2::X, 1.0 / 60.0, &field());
         }
         assert!(l.vel.x > LANTERN_SPEED * 0.95, "{}", l.vel.x);
         for _ in 0..600 {
-            l.steer(Vec2::new(1.0, 1.0), 1.0 / 60.0, &F);
+            l.steer(Vec2::new(1.0, 1.0), 1.0 / 60.0, &field());
         }
-        let (_, hi) = F.bounds();
+        let (_, hi) = field().bounds();
         assert_eq!(l.pos, hi, "stops at the corner, below the HUD");
         // Letting go slows it down.
         for _ in 0..120 {
-            l.steer(Vec2::ZERO, 1.0 / 60.0, &F);
+            l.steer(Vec2::ZERO, 1.0 / 60.0, &field());
         }
         assert!(l.vel.length() < 1.0);
     }
@@ -294,7 +300,7 @@ mod tests {
     fn a_strong_stick_is_capped() {
         let mut l = Lantern::new(Vec2::ZERO);
         for _ in 0..120 {
-            l.steer(Vec2::new(3.0, 0.0), 1.0 / 60.0, &F);
+            l.steer(Vec2::new(3.0, 0.0), 1.0 / 60.0, &field());
         }
         assert!(l.vel.length() <= LANTERN_SPEED + 0.01);
     }
@@ -302,7 +308,7 @@ mod tests {
     #[test]
     fn catching_needs_the_lantern_close_and_the_nearest_lantern_gets_it() {
         let mut rng = Rng::new(7);
-        let mut f = Firefly::new(&mut rng, &F);
+        let mut f = Firefly::new(&mut rng, &field());
         f.pos = Vec2::new(100.0, 0.0);
         let near = Lantern::new(Vec2::new(100.0 + CATCH_RADIUS - 1.0, 0.0));
         let nearer = Lantern::new(Vec2::new(110.0, 0.0));
@@ -315,12 +321,12 @@ mod tests {
     #[test]
     fn fireflies_wander_but_never_leave_the_meadow() {
         let mut rng = Rng::new(42);
-        let mut flies: Vec<Firefly> = (0..FIREFLIES).map(|_| Firefly::new(&mut rng, &F)).collect();
+        let mut flies: Vec<Firefly> = (0..FIREFLIES).map(|_| Firefly::new(&mut rng, &field())).collect();
         let start: Vec<Vec2> = flies.iter().map(|f| f.pos).collect();
-        let (lo, hi) = F.bounds();
+        let (lo, hi) = field().bounds();
         for _ in 0..(60 * 60) {
             for f in &mut flies {
-                f.drift(&mut rng, 1.0 / 60.0, &F);
+                f.drift(&mut rng, 1.0 / 60.0, &field());
                 assert!(f.pos.cmpge(lo).all() && f.pos.cmple(hi).all(), "{:?}", f.pos);
             }
         }
@@ -331,7 +337,7 @@ mod tests {
     fn a_gust_pushes_nearby_fireflies_and_leaves_far_ones_alone() {
         let mut rng = Rng::new(3);
         let gust = Gust { pos: Vec2::ZERO, dir: Vec2::X };
-        let mut flies = vec![Firefly::new(&mut rng, &F), Firefly::new(&mut rng, &F)];
+        let mut flies = vec![Firefly::new(&mut rng, &field()), Firefly::new(&mut rng, &field())];
         flies[0].pos = Vec2::new(-50.0, 40.0);
         flies[1].pos = Vec2::new(0.0, GUST_RADIUS + 10.0);
         gust.scatter(&mut flies, 0.1);
@@ -343,7 +349,7 @@ mod tests {
     #[test]
     fn gusts_cross_the_meadow_and_go() {
         let mut rng = Rng::new(9);
-        let mut g = Gust::new(&mut rng, &F);
+        let mut g = Gust::new(&mut rng, &field());
         assert!(g.pos.x.abs() > HALF.x);
         let mut secs = 0.0;
         while !g.gone() {
@@ -357,9 +363,9 @@ mod tests {
     #[test]
     fn start_spots_are_spread_and_inside() {
         for n in 1..=4 {
-            let spots = start_spots(n, &F);
+            let spots = start_spots(n, &field());
             assert_eq!(spots.len(), n);
-            let (lo, hi) = F.bounds();
+            let (lo, hi) = field().bounds();
             assert!(spots.iter().all(|p| p.cmpge(lo).all() && p.cmple(hi).all()));
             assert!(spots.windows(2).all(|w| w[1].x - w[0].x > 200.0));
         }

@@ -68,8 +68,8 @@ s.append(P("Close a frozen game from the controller · a 2D example game  ·  De
            "<font name='Mono'>phase-5/close-and-2d</font>  ·  includes the combined Phases 1–5 test guide", sub))
 s.append(Spacer(1, 5))
 
-status = Table([[P("<b>Status:</b> Phase 5 is built and checked in the build environment, <b>ready for your approval</b>. "
-                   f"Windows CI on the final commit: <b>{CI}</b>. This guide replaces the Phase 4 one: test Phases 1–5 together "
+status = Table([[P("<b>Status:</b> Phase 5 is built, checked in the build environment and <b>merged into main</b> (approved, D-030). "
+                   f"Windows CI: <b>{CI}</b>. This guide replaces the Phase 4 one: test Phases 1–5 together "
                    "on the Windows 10 laptops. Item 1 (the launcher gets the TV and controllers back after a game) is still the "
                    "most important; item 4 is new: <b>closing a frozen game with the controller</b>.", body)]], colWidths=[W])
 status.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fff6e6")),
@@ -103,7 +103,7 @@ left = bullets([
     "about 4 s and the calm notice text. Every test game has a time limit, so a broken close fails CI instead of hanging it.",
     "End to end: launcher → Comfort Lab with the hold simulated from the start → it kept running normally (ignored) → "
     "Freeze test → closed 2 s later → notice shown, focus back at once.",
-    "Firefly Meadow with 1, 2 and 4 simulated controllers (4 also at 175% text, lanterns stay below the bigger HUD); a player "
+    "Firefly Meadow with 1, 2 and 4 simulated controllers (lanterns pushed into the corners stay clear of the HUD at 100% and 175% text); a player "
     "unplugging mid-round and carrying on with another controller; back to the title clears the meadow; night dimming and "
     "blue light filter on the 2D picture; results and best jar saved.",
 ], sbullet)
@@ -111,7 +111,7 @@ img = Image(SHOTS[0], width=78 * mm, height=78 * mm * 1080 / 1920)
 img2 = Image(SHOTS[1], width=78 * mm, height=78 * mm * 1080 / 1920)
 capst = ParagraphStyle("cap", parent=small, textColor=MUTED, fontSize=7.4)
 side = Table([[left, [img, Spacer(1, 1), P("After Comfort Lab's Freeze test and the hold.", capst), Spacer(1, 3),
-                      img2, Spacer(1, 1), P("Firefly Meadow, two players.", capst)]]], colWidths=[W - 82 * mm, 82 * mm])
+                      img2, Spacer(1, 1), P("Firefly Meadow, four players, lanterns pushed to the edges.", capst)]]], colWidths=[W - 82 * mm, 82 * mm])
 side.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (0, 0), 6)]))
 s.append(side)
 s.append(Spacer(1, 2))
@@ -154,7 +154,8 @@ checks = [
      "seconds: nothing should close (the pause menu may open). If the frozen game does not close, note what Windows shows "
      "(“Not Responding”?) and close it with Alt+F4 or, if that does nothing, Task Manager (Ctrl+Shift+Esc)."),
     ("5 · Firefly Meadow", "<b>New.</b> Play a round alone and one with two controllers: lanterns follow the sticks, fireflies are "
-     "caught, the jar counts, results show. Night dimming and blue light filter change the picture; text fits at 175%."),
+     "caught, the jar counts, results show. Turn one controller off mid-round, press <b>Cross</b> on another: that player carries on. "
+     "Night dimming and blue light filter change the picture; text fits at 175%."),
     ("6 · .couch game", "From the same CI run download <font name='Mono'>couch-files</font> and unzip it. Delete the folder "
      "<font name='Mono'>games\\comfort_lab</font>, copy the Comfort Lab <font name='Mono'>.couch</font> file into "
      "<font name='Mono'>%APPDATA%\\couch_bonbon\\packages\\</font> and start the launcher: “Getting ready…” briefly, then it "

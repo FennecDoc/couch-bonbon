@@ -149,8 +149,11 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Details:** `docs/plans/phase-5.md`, "Status" and "Deviations found while building".
 
 ## D-030 — Phase 5 approved and merged (2026-12-11)
-- The owner asked to merge Phase 5 into main once CI passed. Windows and Linux CI were green on 8b09344 (run
-  48685066180), including the review fixes (lifeline foreground hand-back; Firefly Meadow reconnect, back-to-title
-  clean-up and HUD room at large text).
-- Still waiting for the hardware test (D-024): real controllers closing a frozen game on Windows, and whether the
-  launcher receives controller input in the background while a game runs.
+- The owner asked to merge Phase 5 into main once CI passed. The merge is a fast-forward to the commit that adds this
+  entry, made only after CI (Linux and Windows) is green on that exact commit. Earlier runs on the branch: 48608645385
+  (468d15a) and 48685066180 (8b09344, review fixes), both green.
+- That last commit also holds the final review fixes: lantern rings stay clear of the HUD at every text size, and an
+  unplugged player's chip reads "No controller".
+- Still waiting for the hardware test (D-024): real controllers closing a frozen game on Windows, two controller
+  readers in one process on Windows, whether the launcher receives controller input in the background while a game
+  runs, the lifeline's foreground hand-back with a real window, and reconnecting with real controllers.

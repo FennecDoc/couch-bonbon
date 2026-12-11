@@ -593,8 +593,11 @@ fn spawn_hud(
         .lanterns
         .iter()
         .map(|l| {
-            let pad = pad_of(&slots, l.slot).unwrap_or(PadId::Keyboard);
-            let family = input.device(pad).map(|d| d.family).unwrap_or_default();
+            // While a player's controller is unplugged, their slot is empty until they reconnect.
+            let label = match pad_of(&slots, l.slot) {
+                Some(pad) => device_label(pad, input.device(pad).map(|d| d.family).unwrap_or_default()),
+                None => "No controller",
+            };
             let color = player_color(l.slot);
             (
                 Node {
@@ -609,7 +612,7 @@ fn spawn_hud(
                 BorderColor::all(color),
                 Children::spawn((
                     Spawn(bold_text(format!("P{}", l.slot + 1), theme::FONT_BODY, color, &fonts)),
-                    Spawn(text(device_label(pad, family), theme::FONT_MIN, theme::TEXT_DIM)),
+                    Spawn(text(label, theme::FONT_MIN, theme::TEXT_DIM)),
                     Spawn((CaughtText(l.slot), bold_text("0", theme::FONT_BODY + 8.0, theme::TEXT, &fonts))),
                 )),
             )

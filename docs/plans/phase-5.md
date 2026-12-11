@@ -11,10 +11,10 @@ the hardware test (D-024). Two items: (1) close a frozen game with the controlle
 | A running game ignores the hold | Done | unit test `only_a_game_that_stopped_drawing_closes`; the end-to-end run above |
 | Freeze tests can't hang CI | Done | `wait_or_kill` with limits (180 s per game, 30 s for the freeze test); supervisor test `a_stuck_game_can_be_ended_and_still_reports_its_exit` |
 | Firefly Meadow: 2D game on `couch_core`, packaged, listed, in the release, self-checked | Done | 9 rule tests; bundle + `--check-launch` with three games; `cargo couch pack/check` for it in Windows CI; screenshots below |
-| Comfort filters on 2D, 175% text | Done | `firefly-night-dim-blue-light.png`, `firefly-ui-size-175.png`, `firefly-four-players-175.png` (the playfield's top edge moves down with the text size so lanterns stay below the HUD) |
-| Firefly Meadow: 4 players, reconnect, back to title | Done (simulated controllers) | `firefly-four-players.png`; `firefly-reconnect.png` (player 2 unplugs mid-round, continues on another controller; chip relabels); `firefly-back-to-title.png` (lanterns removed) |
+| Comfort filters on 2D, 175% text | Done | `firefly-night-dim-blue-light.png`, `firefly-ui-size-175.png`, `firefly-four-players-175.png`: lanterns pushed into the corners stay clear of the HUD at 100 % and 175 % (the playfield's edges allow for the lantern's ring and grow with the text size) |
+| Firefly Meadow: 4 players, reconnect, back to title | Done (simulated controllers) | `firefly-four-players.png`; `firefly-controller-unplugged.png` (player 2's chip reads "No controller" while the game waits), `firefly-reconnect.png` (continues on another controller; chip relabels); `firefly-back-to-title.png` (lanterns removed) |
 | Tests, clippy, fmt, Windows cross-check | Done | 151 tests (Linux and Windows CI); clippy clean for Linux and the Windows target |
-| Windows CI on the code commit | Done | run 48685066180 (commit 8b09344, after the review fixes; earlier run 48608645385 on 468d15a also green): both jobs green; `couch-files` artifact holds both `.couch` files; freeze test closed with exit 79 after 4.1 s, from the bundle and from the unzipped release; 4 programs need only Windows system DLLs; release zip **112.4 MB** (was 85.0 MB; 334.7 MB unpacked); Firefly Meadow `.couch` 27.4 MB |
+| Windows CI on the code commit | Done | the final commit (the one that records D-030) is green before the merge; run 48685066180 on 8b09344 (review fixes, before the HUD-room fix) and run 48608645385 on 468d15a: both jobs green; `couch-files` artifact holds both `.couch` files; freeze test closed with exit 79 after 4.1 s, from the bundle and from the unzipped release; 4 programs need only Windows system DLLs; release zip **112.4 MB** (was 85.0 MB; 334.7 MB unpacked); Firefly Meadow `.couch` 27.4 MB |
 | Background-input counter works | Done (simulated controllers, Linux) | launcher → Comfort Lab → launcher-side taps while the game ran → log: "8 controller button change(s) reached the launcher in the background" → exit 79, focus back after 0.00 s |
 | Real controllers closing a frozen game on Windows; whether Windows delivers controller input to the launcher in the background | **Not verified** | hardware test; the launcher logs the count when a game ends |
 
@@ -33,7 +33,9 @@ Screenshots: `docs/screenshots/phase-5/`.
 - After the post-build review: the lifeline lets the launcher take the foreground back before it closes the game (as
   the crash path does); Firefly Meadow looks each player's controller up every frame (reconnect), removes lanterns on
   the way back to the title, and keeps lanterns below the HUD at large text; the debug input script gained a
-  `disconnect` step for the reconnect check.
+  `disconnect` step for the reconnect check. A corner test then showed lantern rings could still overlap the chips,
+  timer and hints, so the playfield now allows for the ring and the HUD's height at the top and bottom; an unplugged
+  player's chip reads "No controller".
 
 ## Exit criteria
 Build side:
