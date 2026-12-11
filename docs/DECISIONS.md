@@ -180,3 +180,30 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - Still waiting for the hardware test: the keyboard on the Windows release build, the hint with a USB Pro Controller,
   the 2-second grace at start, the flash, and the Phase 5 checks (D-030).
 - Next: Phase 7 (laptop heat, first-launch hardware detection), planned separately.
+
+## D-033 — Phase 7 approved: frame cap and a calm launcher (2026-12-11)
+- **Context:** the owner's laptop runs hot while Couch Bonbon runs. A review (checked at file:line) found no CPU waste;
+  the graphics chip does the work: Bevy's heaviest defaults at native resolution, "Low latency" V-Sync rendering
+  uncapped (Bevy falls back Mailbox → Immediate, not Fifo), and the launcher redrawing a still screen at full rate.
+- **Decision:** every app built on `couch_core` caps frames (`[graphics] frame_cap`, default Auto). The cap always
+  divides the refresh rate evenly (Auto: 60 → 60, 75 → 75, 120 → 60, 144 → 72, 165 → 55); under Fifo a cap at the
+  refresh rate does nothing. Amends D-006: "Low latency" stays available but is capped too unless the cap is Off.
+- The launcher draws about 30 times a second after 2 s without input or visible change, asks for the power-saving GPU,
+  and its UI camera has no MSAA. Quick taps and stick flicks between two updates still count.
+- The owner approved the Phase 7 plan (heat fixes, automatic graphics tiers with the owner's overrides, detection,
+  automatic step-down) and that the build may go ahead before the laptop log arrives; the detection rule is
+  calibrated with it afterwards.
+
+## D-034 — Graphics quality tiers, detection and step-down; contract 0.1.3 (2026-12-11)
+- **Decision:** `[graphics] quality` = Auto / Low / Medium / High, applied by `couch_core` to every game: MSAA
+  (Off / Off / 4x), directional-light shadows (off / 1 cascade 1024² / 2 cascades 2048², reaching `ShadowReach`,
+  default 80 m), bloom (off / on / on). Every tier is lighter than Bevy's defaults. The player's choice always wins.
+- Each app detects its own tier from its own GPU adapter and monitor (the launcher and a game can use different chips).
+  Provisional rule: software or virtual GPU, or a built-in chip above 1080p → Low; a built-in chip at 1080p or below,
+  or an unknown kind → Medium; a graphics card → High. Re-detected at every start and when the monitor changes.
+- Games record what they detected (shown in the launcher's settings) and say once per new hardware which tier Auto
+  chose. On Auto, a game with more than 20% late frames over a full 10 s window drops one tier and remembers it for
+  that hardware; never in the launcher, on a software renderer, at Low, while paused or unfocused, or within 15 s of a
+  change. Choosing Auto again in Settings forgets the step-down ("detect again").
+- `[graphics]` is additive; unknown values fall back to Auto; per-hardware memory is stored as arrays so removals
+  survive the save merge. Contract **0.1.3**; every 0.1.x accepts every other.

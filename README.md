@@ -67,6 +67,12 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 - If prompts don't match your controller, set **Button prompts** in the menu manually.
 - Comfort settings are saved to `%APPDATA%\couch_bonbon\config\comfort.toml`; a session log is written to `%APPDATA%\couch_bonbon\saves\comfort_lab\logs\couch.log`.
 - Keyboard as a backup (D-031): arrows/WASD move, Enter/Space confirm, Backspace back, Esc pause, Tab select, Q/E tabs, X/Y extra buttons, F3 diagnostics. The keyboard can also join as a player. Switch it off with `keyboard = false` under `[input]` in `comfort.toml`.
+- **Graphics and frame cap (D-033, D-034):** Settings → **Graphics** is Auto, Low, Medium or High. Auto picks a tier
+  from the graphics chip and screen each game runs on (a separate graphics card → High; a built-in chip → Medium at
+  1080p or below, Low above), says once which tier it chose, and lowers it by itself if a game keeps missing frames.
+  Choosing Auto again detects again. **Frame cap** (Auto = about 60 fps, always an even share of the screen's refresh
+  rate) keeps the laptop cool; Off with "Low latency" V-Sync has no limit at all. The launcher draws about 30 times a
+  second when nothing moves, and uses the power-saving graphics chip.
 - **Switch Pro Controller on Windows:** connect it by **Bluetooth**. By USB cable it may send nothing (it needs a start-up signal that usually only Steam sends). The launcher says so when a connected controller stays silent.
 
 ### The launcher

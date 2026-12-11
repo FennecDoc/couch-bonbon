@@ -22,6 +22,30 @@ hardware detection with re-detection when the hardware changes, and an automatic
 lower-resolution rendering are later. **C (fairer joining) from Phase 6 joins this phase only if the owner's
 join-order check confirms the cause**; its plan is unchanged (`phase-6.md`).
 
+## Status (A–G built; C and H wait for the owner)
+| Item | Result | Evidence |
+|---|---|---|
+| Contract 0.1.3 `[graphics]` | Done | 8 tests (cap divides the refresh rate, round trip, unknown values → Auto, the player's choice wins, memory bounded); save merge keeps removals; 0.1.0–0.1.3 accept each other |
+| A. Frame cap | Done | 4 tests (Fifo at refresh = no limiter, Low latency always capped, steady rhythm, lateness against the cap); log `frame cap: 60.0 fps`; CI prints Windows sleep precision |
+| B. Calm launcher | Done | ~31 updates/s when idle on the virtual screen (full rate before: ~40 there, 60 on a 60 Hz TV); a stick flick and a D-pad tap while calm both moved the selection; flick test fails without the fix |
+| C. Tiers | Done | 3 app tests (cameras, lights, shadow map; a game's later change kept; Auto = Medium until detected); `rover-tiers.png`; Firefly MSAA comparison `firefly-medium-vs-high.png` |
+| D. Detection | Done (rule provisional) | rule and vendor-fallback tests; log line with adapter, screen, tier and reason (here: llvmpipe → Low, "software renderer") |
+| D2. First launch line | Done | "Graphics set to High for this computer — change it in Settings" on first run, not on the next |
+| E. Step-down | Done | test of the threshold; end to end with `COUCH_FAKE_GPU=discrete COUCH_FORCE_LATE=1`: lowered to Medium after 15 s, remembered on the next start (`rover-step-down-notice.png`) |
+| F. Settings rows | Done | test; `game-settings-graphics.png` (100%, 175%), `launcher-settings-graphics.png` (shows the last game's detection) |
+| Small per-frame savings | Done | Firefly HUD writes only changes; display info compared directly; perf env var read once |
+| Measured here (CPU stands in for drawing: software renderer) | Done | Rover with one player, 15 s: Phase 6 ~5.8 fps vs Phase 7 Auto (Low here) ~17 fps for the same CPU time (about a third of the work per frame); Phase 7 High ~6.3 fps (about 8% less per frame). Idle launcher in a window, 15 s: 50 → 37 CPU-s (−27%), steady at 31 updates a second. At full screen both launchers are limited to ~40 frames a second by software drawing, so no difference shows there. |
+| C (Phase 6, fairer joining) | Waiting | owner's join-order check |
+| H. Lower-resolution rendering | Waiting | the laptop log (4K on a built-in chip?) |
+
+### Deviations
+- "Detect again" is choosing Auto again in the Graphics row (Confirm cycles values as on every row); it forgets the
+  step-down for the hardware in use.
+- Reset to defaults keeps what is known about the hardware (detections and step-downs).
+- The tiers' frame cap row was dropped from the table: the cap is the same on every tier (A).
+- Debug-only `COUCH_FAKE_GPU=discrete|integrated` and `COUCH_FORCE_LATE=1` were added to check detection and the
+  step-down on the software renderer.
+
 ## Exit criteria
 - **A. Frame cap.** `couch_core` caps every app (launcher and games) by default, in both V-Sync modes. New setting
   `frame_cap` under `[graphics]`: `auto`, `30`, `60`, `120`, `off` (off = the display's refresh under Fifo; uncapped
@@ -139,7 +163,7 @@ GPU request picks the integrated chip on the laptop.
 From the current build (Phase 6), so it is also the "before" baseline:
 - `%APPDATA%\couch_bonbon\saves\launcher\logs\games\org.couchbonbon.bonbon_rover-last.log` (the GPU adapter line:
   name, device type, backend) and `…\saves\launcher\logs\couch.log` (the `display:` line: resolution, refresh rate).
-- `present_mode` in `%APPDATA%\couch_bonbon\comfort.toml`.
+- `present_mode` in `%APPDATA%\couch_bonbon\config\comfort.toml`.
 - Task Manager → Details, GPU column: the launcher alone on the library for 2 minutes, then Bonbon Rover running.
 
 A, B and C don't depend on it and are built first. D's rule, and whether H is needed, wait for it.

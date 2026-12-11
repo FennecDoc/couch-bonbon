@@ -226,6 +226,12 @@ USB cable on Windows (it needs a start-up signal that usually only Steam sends):
 connect it by Bluetooth instead - hold the small sync button on top until the lights
 run, then add it in Settings > Bluetooth & devices > Add device > Bluetooth.
 
+Graphics
+--------
+Settings > Graphics: Auto picks Low, Medium or High for your graphics chip and screen,
+and lowers it by itself if a game can't keep up. Settings > Frame cap: Auto keeps games
+at about 60 frames a second, which keeps a laptop cool.
+
 \"Windows protected your PC\"
 ---------------------------
 These programs are not signed, so Windows SmartScreen may warn the first time.
@@ -574,6 +580,7 @@ mod tests {
         assert!(t.contains("Ctrl+Shift+Esc"));
         assert!(t.contains("The keyboard works too"));
         assert!(t.contains("connect it by Bluetooth"));
+        assert!(t.contains("Settings > Graphics: Auto picks Low, Medium or High"));
         assert!(!t.contains(r"\\"));
     }
 }
