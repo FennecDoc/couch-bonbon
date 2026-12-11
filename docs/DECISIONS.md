@@ -234,3 +234,11 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   Meadow flicker). From the owner's test, joining worked in Bonbon Rover, so the Phase 6 join-order trap (C) was not
   seen; C stays unbuilt unless it comes back.
 - Plan and evidence: `docs/plans/phase-7-fixes.md`. Unverified on hardware until the owner's laptop check.
+
+## D-037 — Phase 7 fixes approved and merged (2026-12-11)
+- The owner asked to merge the fixes (Switch Pro: A confirms, D-036; join screen flicker) into main. The merge is a
+  fast-forward to the commit that adds this entry, made only after CI (Linux and Windows) is green on that exact
+  commit. The previous branch head 4cc5433 was green (run 48828110893).
+- Still waiting for the laptop check (`docs/plans/phase-7-fixes.md`): A confirms and the prompt shows A, two Pro
+  Controllers each join with A in Firefly Meadow without flicker, A boosts in Bonbon Rover; plus GPU % before and
+  after for the benchmarking and optimization work that follows.
