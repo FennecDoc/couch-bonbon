@@ -103,8 +103,9 @@ left = bullets([
     "about 4 s and the calm notice text. Every test game has a time limit, so a broken close fails CI instead of hanging it.",
     "End to end: launcher → Comfort Lab with the hold simulated from the start → it kept running normally (ignored) → "
     "Freeze test → closed 2 s later → notice shown, focus back at once.",
-    "Firefly Meadow with 1, 2 and 4 controllers; night dimming and blue light filter on the 2D picture; 175% text; results "
-    "and best jar saved.",
+    "Firefly Meadow with 1, 2 and 4 simulated controllers (4 also at 175% text, lanterns stay below the bigger HUD); a player "
+    "unplugging mid-round and carrying on with another controller; back to the title clears the meadow; night dimming and "
+    "blue light filter on the 2D picture; results and best jar saved.",
 ], sbullet)
 img = Image(SHOTS[0], width=78 * mm, height=78 * mm * 1080 / 1920)
 img2 = Image(SHOTS[1], width=78 * mm, height=78 * mm * 1080 / 1920)
