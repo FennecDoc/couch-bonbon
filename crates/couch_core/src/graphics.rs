@@ -12,7 +12,9 @@
 //!
 //! Each app detects its own tier from **its own** GPU adapter and monitor, because the
 //! launcher (power-saving GPU) and a game (high-performance GPU) can run on different
-//! chips. The tier is applied when it changes and when a camera or light appears, so a
+//! chips. Debug builds can pretend with `COUCH_FAKE_GPU=discrete|integrated`, and
+//! `COUCH_FORCE_LATE=1` makes every frame count as late (to see the step-down). The tier is
+//! applied when it changes and when a camera or light appears, so a
 //! game that changes these afterwards on purpose keeps its change.
 
 use bevy::{
@@ -20,10 +22,13 @@ use bevy::{
     prelude::*,
     render::renderer::RenderAdapterInfo,
 };
-use couch_contract::{QualityPref, QualityTier};
+use couch_contract::{Detected, QualityPref, QualityTier};
 
 use crate::display::DisplayInfo;
+use crate::menu::CouchPaused;
+use crate::perf::FramePacing;
 use crate::settings::Comfort;
+use crate::ui::{text, theme};
 
 /// Kind of graphics adapter, as wgpu reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,13 +155,33 @@ pub fn tier_settings(tier: QualityTier) -> TierSettings {
     }
 }
 
+/// Inserted by the launcher: it runs on the power-saving GPU, so it neither records what it
+/// detects (games do, for the launcher's settings row) nor steps quality down.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct LauncherGraphics;
+
+/// Late frames (share of the last 10 s) that make a game on Auto step down one tier.
+pub const STEP_DOWN_LATE_SHARE: f32 = 0.2;
+/// Seconds after start or any tier change before a game is judged again (the pacing window
+/// is 10 s, so a whole window at the new tier).
+pub const SETTLE_SECS: f32 = 15.0;
+/// How long a notice stays on screen.
+const NOTICE_SECS: f32 = 6.0;
+
+/// Show a short line at the top of the screen for a few seconds.
+#[derive(Message, Clone, Debug)]
+pub struct GraphicsNotice(pub String);
+
 pub(crate) struct GraphicsPlugin;
 
 impl Plugin for GraphicsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<GraphicsTier>()
             .init_resource::<ShadowReach>()
-            .add_systems(PostUpdate, (detect, choose_tier, apply_tier).chain());
+            .init_resource::<StepDown>()
+            .add_message::<GraphicsNotice>()
+            .add_systems(PostUpdate, (detect, record_detection, step_down, choose_tier, apply_tier).chain())
+            .add_systems(Update, show_notice);
     }
 }
 
@@ -173,7 +198,15 @@ fn detect(adapter: Option<Res<RenderAdapterInfo>>, display: Res<DisplayInfo>, mu
         return;
     }
     let refresh = display.refresh_hz.map_or("? Hz".into(), |r| format!("{r:.0} Hz"));
-    let kind = GpuKind::from_report(&format!("{:?}", adapter.device_type), adapter.vendor);
+    let mut kind = GpuKind::from_report(&format!("{:?}", adapter.device_type), adapter.vendor);
+    // Development: pretend to be another kind of GPU (the virtual screen is a software renderer).
+    if cfg!(debug_assertions) {
+        match std::env::var("COUCH_FAKE_GPU").as_deref() {
+            Ok("discrete") => kind = GpuKind::Discrete,
+            Ok("integrated") => kind = GpuKind::Integrated,
+            _ => {}
+        }
+    }
     let (tier, reason) = detect_tier(kind, screen.y);
     info!(
         "graphics: {:?} ({:?}, vendor {:04x}, device {:04x}, {backend}, driver {:?}) on {}x{} @ {} → {} ({reason})",
@@ -196,7 +229,7 @@ fn detect(adapter: Option<Res<RenderAdapterInfo>>, display: Res<DisplayInfo>, mu
 
 /// The tier in effect: the player's choice, else the step-down for this hardware, else
 /// detection (Medium until detection has run).
-fn choose_tier(comfort: Res<Comfort>, mut state: ResMut<GraphicsTier>) {
+fn choose_tier(comfort: Res<Comfort>, mut state: ResMut<GraphicsTier>, mut logged: Local<bool>) {
     if !(comfort.is_changed() || state.is_changed()) {
         return;
     }
@@ -206,13 +239,18 @@ fn choose_tier(comfort: Res<Comfort>, mut state: ResMut<GraphicsTier>) {
         (QualityPref::Auto, Some(d)) => g.effective_tier(&state.fingerprint, d),
         (QualityPref::Auto, None) => QualityTier::Medium,
     };
-    if state.tier != tier {
-        info!(
-            "graphics quality: {} ({})",
-            tier.label(),
-            if g.quality == QualityPref::Auto { "auto" } else { "chosen" }
-        );
-        state.tier = tier;
+    // Log every change, and once after detection even if the tier stayed the same.
+    if state.tier != tier || (state.detected.is_some() && !*logged) {
+        *logged = state.detected.is_some();
+        let why = match (g.quality, g.stepped_down_for(&state.fingerprint)) {
+            (QualityPref::Fixed(_), _) => "chosen in Settings",
+            (QualityPref::Auto, Some(_)) => "auto, lowered earlier on this hardware",
+            (QualityPref::Auto, None) => "auto",
+        };
+        info!("graphics quality: {} ({why})", tier.label());
+        if state.tier != tier {
+            state.tier = tier;
+        }
     }
 }
 
@@ -265,6 +303,155 @@ fn apply_tier(
             }
             .build(),
         );
+    }
+}
+
+/// Games record what they detected (most recent first) for the launcher's settings row,
+/// and say once, the first time on this hardware, which tier Auto chose.
+fn record_detection(
+    launcher: Option<Res<LauncherGraphics>>,
+    state: Res<GraphicsTier>,
+    mut comfort: ResMut<Comfort>,
+    mut notice: MessageWriter<GraphicsNotice>,
+) {
+    if launcher.is_some() || !state.is_changed() {
+        return;
+    }
+    let Some(tier) = state.detected else { return };
+    let entry = Detected { fingerprint: state.fingerprint.clone(), tier, summary: state.summary.clone() };
+    if comfort.settings.graphics.detected.first() == Some(&entry) {
+        return;
+    }
+    let new = comfort.settings.graphics.record_detected(entry);
+    if new && comfort.settings.graphics.quality == QualityPref::Auto {
+        let effective = comfort.settings.graphics.effective_tier(&state.fingerprint, tier);
+        notice.write(GraphicsNotice(format!(
+            "Graphics set to {} for this computer — change it in Settings",
+            effective.label()
+        )));
+    }
+}
+
+#[derive(Resource, Default)]
+struct StepDown {
+    /// Real time from which the game may be judged (after start or a tier change).
+    judge_from: f32,
+    last_tier: Option<QualityTier>,
+}
+
+/// Whether a game should step down: enough frames in the window, and too many of them late.
+pub fn should_step_down(late: usize, frames: usize, target_hz: Option<f32>) -> bool {
+    // At least 80% of a full 10-second window of frames (or 100 if the rate is unknown).
+    let min_frames = target_hz.map_or(100, |hz| (hz * 10.0 * 0.8) as usize).max(30);
+    frames >= min_frames && late as f32 > frames as f32 * STEP_DOWN_LATE_SHARE
+}
+
+/// Automatic step-down (Phase 7): on Auto, a game that keeps missing frames drops one tier,
+/// says so once, and remembers it for this hardware. Never in the launcher, on a software
+/// renderer, at Low, while paused or unfocused, or within 15 s of a tier change.
+#[allow(clippy::too_many_arguments)]
+fn step_down(
+    time: Res<Time<Real>>,
+    launcher: Option<Res<LauncherGraphics>>,
+    state: Res<GraphicsTier>,
+    pacing: Option<Res<FramePacing>>,
+    paused: Option<Res<CouchPaused>>,
+    perf_paused: Option<Res<crate::perf::PerfPaused>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mut comfort: ResMut<Comfort>,
+    mut judge: ResMut<StepDown>,
+    mut notice: MessageWriter<GraphicsNotice>,
+) {
+    let now = time.elapsed_secs();
+    let force = cfg!(debug_assertions) && std::env::var("COUCH_FORCE_LATE").is_ok_and(|v| v == "1");
+    let focused = windows.single().map_or(true, |w| w.focused);
+    let held = paused.is_some_and(|p| p.0) || perf_paused.is_some_and(|p| p.0) || !focused;
+    if held {
+        // A fresh 10-second window once play resumes.
+        judge.judge_from = judge.judge_from.max(now + 10.0);
+        return;
+    }
+    if judge.last_tier != Some(state.tier) {
+        judge.last_tier = Some(state.tier);
+        judge.judge_from = now + SETTLE_SECS;
+        return;
+    }
+    if launcher.is_some()
+        || comfort.settings.graphics.quality != QualityPref::Auto
+        || (state.kind == Some(GpuKind::Cpu) && !force)
+        || state.detected.is_none()
+        || now < judge.judge_from
+    {
+        return;
+    }
+    let Some(lower) = state.tier.lower() else { return };
+    let Some(pacing) = pacing else { return };
+    let (late, frames) = if force {
+        let all = pacing.frames.max(1000);
+        (all, all)
+    } else {
+        (pacing.late, pacing.frames)
+    };
+    if !should_step_down(late, frames, pacing.target_hz) {
+        return;
+    }
+    warn!(
+        "graphics: {late} of {frames} frames late in the last 10 s at {}; lowering to {} for this hardware",
+        state.tier.label(),
+        lower.label()
+    );
+    comfort.settings.graphics.record_step_down(&state.fingerprint, lower);
+    notice.write(GraphicsNotice(format!("Graphics lowered to {} to keep the game smooth", lower.label())));
+    judge.judge_from = now + SETTLE_SECS;
+}
+
+#[derive(Component)]
+struct NoticeNode {
+    until: f32,
+}
+
+fn show_notice(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    mut notices: MessageReader<GraphicsNotice>,
+    shown: Query<(Entity, &NoticeNode)>,
+) {
+    let now = time.elapsed_secs();
+    if let Some(GraphicsNotice(line)) = notices.read().last() {
+        info!("notice: {line}");
+        for (e, _) in &shown {
+            commands.entity(e).despawn();
+        }
+        commands
+            .spawn((
+                NoticeNode { until: now + NOTICE_SECS },
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: percent(5),
+                    width: percent(100),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                GlobalZIndex(80),
+                Pickable::IGNORE,
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(px(28), px(14)),
+                        border_radius: BorderRadius::all(px(14)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::BG_PANEL),
+                ))
+                .with_child(text(line.clone(), theme::FONT_BODY, theme::TEXT));
+            });
+        return;
+    }
+    for (e, n) in &shown {
+        if now >= n.until {
+            commands.entity(e).despawn();
+        }
     }
 }
 
@@ -354,7 +541,10 @@ mod tests {
         set_quality(&mut app, QualityPref::Fixed(QualityTier::Medium));
         let w = app.world();
         assert!(w.get::<DirectionalLight>(light).unwrap().shadow_maps_enabled, "shadows come back");
-        assert!(!w.get::<DirectionalLight>(unlit).unwrap().shadow_maps_enabled, "a light without shadows never gets them");
+        assert!(
+            !w.get::<DirectionalLight>(unlit).unwrap().shadow_maps_enabled,
+            "a light without shadows never gets them"
+        );
         assert_eq!(w.get::<bevy::light::CascadeShadowConfig>(light).unwrap().bounds.len(), 1);
     }
 
@@ -386,6 +576,16 @@ mod tests {
         app.world_mut().resource_mut::<Comfort>().settings.graphics.record_step_down("fp", QualityTier::Medium);
         app.update();
         assert_eq!(app.world().resource::<GraphicsTier>().tier, QualityTier::Medium);
+    }
+
+    #[test]
+    fn step_down_needs_a_full_window_and_many_late_frames() {
+        // 60 fps target: at least 480 frames in the window.
+        assert!(!should_step_down(400, 400, Some(60.0)), "not a full window yet");
+        assert!(!should_step_down(100, 600, Some(60.0)), "17% late is tolerated");
+        assert!(should_step_down(130, 600, Some(60.0)));
+        assert!(!should_step_down(0, 0, None));
+        assert!(should_step_down(50, 120, None));
     }
 
     #[test]

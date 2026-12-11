@@ -99,6 +99,7 @@ impl Plugin for LauncherPlugin {
             warn!("{w}");
         }
         app.insert_resource(MenuConfig::launcher())
+            .insert_resource(couch_core::graphics::LauncherGraphics)
             .insert_resource(Library::scan(roots))
             .insert_resource(LauncherData { paths, state, state_path })
             .add_plugins((
