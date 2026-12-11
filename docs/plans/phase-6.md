@@ -21,6 +21,23 @@ the owner's join-order check confirms the trap** (press B on the second controll
 card should appear under "Not playing"). If no card appears, the game isn't getting that controller's buttons, C is
 dropped and D becomes the main item.
 
+## Status (A, B, D built; C waits for the owner's join-order check)
+| Item | Result | Evidence |
+|---|---|---|
+| A. Keyboard backup | Done | 5 tests (`couch_core/tests/keyboard.rs`: keys work, switched off, held key after a game, off doesn't block, tap within one frame); **release launcher with real key events** (`xdotool`): arrows pick Firefly Meadow, Enter starts it, the keyboard joins as Player 1, Esc opens the pause menu (`release-keyboard-*.png`). Found and fixed: a key tapped within one frame didn't move. Contract 0.1.2, every 0.1.x accepts every other (tested). |
+| B. Controller hint | Done | 3 rule tests; `launcher-hint-controller-silent.png` (100%), `launcher-hint-no-controller-175.png`; no hint once a controller answers (log) |
+| C. Fairer joining | **Waiting** | trap reproduced with two simulated Pro Controllers (`players ready: [Some(pad), None]`); built after the owner's check |
+| D. Log lines | Done | Rover run with two simulated pads: connection count, first button per pad, input from a non-player, pause menu open/close all logged. The flash wasn't reproduced here. |
+| Tests, clippy, fmt | Done | 159 tests; clippy clean (Linux; Windows target in CI) |
+| Windows CI | see D-031 / final report | |
+
+Screenshots: `docs/screenshots/phase-6/`.
+
+### Deviations found while building
+- The hint sits in the library layout above the "Library" row (a fixed position overlapped the cards at 175%).
+- Keyboard arrow taps count like D-pad taps (found with real key events on the release build).
+- F3 (diagnostics) works whenever the keyboard is on, not only in debug builds.
+
 ## Exit criteria
 - **A. Keyboard backup in release builds** (launcher and every `couch_core` game): arrow keys / WASD move, **Enter** or
   **Space** confirm, **Backspace** back, **Esc** pause/menu (as in debug builds today, D-002's keys). The keyboard
