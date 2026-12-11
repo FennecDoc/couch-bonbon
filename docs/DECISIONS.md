@@ -209,3 +209,15 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   change. Choosing Auto again in Settings forgets the step-down ("detect again").
 - `[graphics]` is additive; unknown values fall back to Auto; per-hardware memory is stored as arrays so removals
   survive the save merge. Contract **0.1.3**; every 0.1.x accepts every other.
+
+## D-035 — Phase 7 approved and merged (2026-12-11)
+- The owner asked to merge Phase 7 into main. The merge is a fast-forward to the commit that adds this entry, made only
+  after CI (Linux and Windows) is green on that exact commit. The previous branch head fd57095 was green (run
+  48759212556).
+- Merged: A (frame cap), B (calm launcher), D (graphics tiers and first-launch detection), E (step-down on Auto),
+  settings rows, contract 0.1.3. Not built: C (fairer joining, waits for the join-order check) and H (drawing below
+  full resolution, waits for the laptop log).
+- Windows CI measured `sleep(1 ms)` overshoot at 0.53 ms median, 0.54 ms worst: inside the cap's 1.5 ms early wake,
+  so no finer Windows timer (`timeBeginPeriod`) is needed.
+- Still waiting for the laptop test: GPU % and temperature before and after, the Rover log (how Windows reports the
+  chip, which calibrates the detection rule), `present_mode`, and the Phase 5 and 6 hardware checks (D-030, D-032).
