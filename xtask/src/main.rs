@@ -215,6 +215,16 @@ Start
 2. Double-click {exe}. It opens fullscreen on the main display.
    Use a controller: Left/Right pick a game, the bottom button (Cross / B / A) plays it,
    Options / + opens the settings menu, the right button (Circle / A / B) quits.
+   The keyboard works too: arrows move, Enter plays, Esc opens the settings menu,
+   Backspace goes back. (To switch the keyboard off: keyboard = false under [input]
+   in comfort.toml.)
+
+Controllers
+-----------
+A DualSense works by USB cable or Bluetooth. A Switch Pro Controller may not work by
+USB cable on Windows (it needs a start-up signal that usually only Steam sends):
+connect it by Bluetooth instead - hold the small sync button on top until the lights
+run, then add it in Settings > Bluetooth & devices > Add device > Bluetooth.
 
 \"Windows protected your PC\"
 ---------------------------
@@ -562,6 +572,8 @@ mod tests {
         assert!(t.contains(r".\couch_launcher.exe --check-launch"));
         assert!(t.contains("hold Select + Pause together for 3 seconds"));
         assert!(t.contains("Ctrl+Shift+Esc"));
+        assert!(t.contains("The keyboard works too"));
+        assert!(t.contains("connect it by Bluetooth"));
         assert!(!t.contains(r"\\"));
     }
 }

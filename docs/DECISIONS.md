@@ -157,3 +157,16 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - Still waiting for the hardware test (D-024): real controllers closing a frozen game on Windows, two controller
   readers in one process on Windows, whether the launcher receives controller input in the background while a game
   runs, the lifeline's foreground hand-back with a real window, and reconnecting with real controllers.
+
+## D-031 — Phase 6 approved: keyboard backup in release builds (2026-12-11)
+- **Context:** first test on a real laptop: a Switch Pro Controller by USB sent nothing on Windows, and with the
+  release launcher ignoring the keyboard (D-002) the owner was stuck on the library page.
+- **Decision:** replaces D-002. The keyboard works in every build, in the launcher and in `couch_core` games
+  (arrows/WASD, Enter/Space, Backspace, Esc, Tab, Q/E, X/Y, F3), and can join as a player. Mouse stays unsupported.
+  `[input] keyboard = false` in `comfort.toml` switches it off; this setting makes the contract **0.1.2** (additions
+  only; every 0.1.x accepts every other).
+- The controller stays the main way to play (spec: zero keyboard/mouse *dependency*); prompts keep showing controller
+  buttons.
+- Also in Phase 6: the launcher hint for a missing or silent controller, and extra log lines (D in the plan). The
+  join countdown (C) waits for the owner's join-order check.
+

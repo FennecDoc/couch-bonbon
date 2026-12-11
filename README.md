@@ -66,7 +66,8 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 - **Hold Create / − / View for 1.5 s** (or start with `--diagnostics`): diagnostics overlay (controller name and USB ids, detected family, last button pressed, monitor, refresh rate, scale factor).
 - If prompts don't match your controller, set **Button prompts** in the menu manually.
 - Comfort settings are saved to `%APPDATA%\couch_bonbon\config\comfort.toml`; a session log is written to `%APPDATA%\couch_bonbon\saves\comfort_lab\logs\couch.log`.
-- Debug builds only: keyboard fallback (arrows/WASD, Enter, Backspace, Esc, Tab, Q/E, F3).
+- Keyboard as a backup (D-031): arrows/WASD move, Enter/Space confirm, Backspace back, Esc pause, Tab select, Q/E tabs, X/Y extra buttons, F3 diagnostics. The keyboard can also join as a player. Switch it off with `keyboard = false` under `[input]` in `comfort.toml`.
+- **Switch Pro Controller on Windows:** connect it by **Bluetooth**. By USB cable it may send nothing (it needs a start-up signal that usually only Steam sends). The launcher says so when a connected controller stays silent.
 
 ### The launcher
 - Opens fullscreen with your games in a row at the bottom and the focused game's picture,
