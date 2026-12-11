@@ -190,6 +190,13 @@ pub struct PadState {
 }
 
 impl PadState {
+    /// Any button pressed or stick pushed past the deadzone this frame.
+    pub fn any_input(&self) -> bool {
+        !self.pressed.is_empty()
+            || !self.just_pressed.is_empty()
+            || self.move_stick != Vec2::ZERO
+            || self.look_stick != Vec2::ZERO
+    }
     pub fn just_pressed(&self, action: CouchAction) -> bool {
         self.just_pressed.contains(&action)
     }
@@ -300,6 +307,10 @@ pub struct CouchInput {
     /// Last raw button pressed, for diagnostics.
     pub last_raw: Option<String>,
     devices: HashMap<PadId, PadState>,
+    /// For the log (Phase 6, D): connections seen this session, and pads whose first
+    /// button has been logged.
+    connections: u32,
+    first_logged: HashSet<Entity>,
     gated: bool,
     suspended: bool,
     menu_open_at_start: bool,
@@ -397,10 +408,13 @@ pub(crate) fn track_pads(mut events: MessageReader<GamepadConnectionEvent>, mut 
         match &ev.connection {
             GamepadConnection::Connected { name, vendor_id, product_id } => {
                 let family = detect_family(*vendor_id, name);
+                input.connections += 1;
                 info!(
-                    "gamepad connected: {name:?} vendor={:?} product={:?} family={family:?}",
+                    "gamepad connected: {name:?} vendor={:?} product={:?} family={family:?} (pad {}, connection #{} this session)",
                     vendor_id.map(|v| format!("{v:04x}")),
-                    product_id.map(|v| format!("{v:04x}"))
+                    product_id.map(|v| format!("{v:04x}")),
+                    ev.gamepad,
+                    input.connections
                 );
                 input.pads.retain(|p| p.entity != ev.gamepad);
                 input.pads.push(PadInfo {
@@ -416,6 +430,7 @@ pub(crate) fn track_pads(mut events: MessageReader<GamepadConnectionEvent>, mut 
                 }
             }
             GamepadConnection::Disconnected => {
+                input.first_logged.remove(&ev.gamepad);
                 info!("gamepad disconnected: {}", ev.gamepad);
                 input.pads.retain(|p| p.entity != ev.gamepad);
                 if input.active_pad == Some(ev.gamepad) {
@@ -522,6 +537,9 @@ pub(crate) fn update_couch_input(
     for (entity, pad) in &gamepads {
         if let Some(button) = pad.get_just_pressed().next() {
             input.last_raw = Some(format!("{button:?}"));
+            if input.first_logged.insert(entity) {
+                info!("first button from pad {entity}: {button:?}");
+            }
             if input.active_pad != Some(entity) {
                 input.active_pad = Some(entity);
                 if let Some(info) = input.pads.iter().find(|p| p.entity == entity) {

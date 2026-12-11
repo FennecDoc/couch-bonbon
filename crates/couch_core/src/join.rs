@@ -242,11 +242,32 @@ impl Plugin for JoinPlugin {
                 watch_disconnects,
                 run_reconnect,
                 update_gate,
+                log_non_player_input,
                 (rebuild_join_ui, rebuild_reconnect_ui).run_if(resource_exists::<CouchFonts>),
             )
                 .chain()
                 .in_set(JoinSystems),
         );
+    }
+}
+
+/// For the log (Phase 6, D): the first input in a game from a controller that isn't a
+/// player, once per controller.
+fn log_non_player_input(
+    slots: Option<Res<PlayerSlots>>,
+    request: Option<Res<JoinRequest>>,
+    input: Res<CouchInput>,
+    mut logged: Local<bevy::platform::collections::HashSet<PadId>>,
+) {
+    let Some(slots) = slots.filter(|_| request.is_none()) else { return };
+    for id in input.pad_ids() {
+        if slots.slots.contains(&Some(id)) || logged.contains(&id) {
+            continue;
+        }
+        if input.device(id).is_some_and(|d| d.any_input()) {
+            logged.insert(id);
+            info!("input from {id:?}, which isn't a player (players: {:?})", slots.slots);
+        }
     }
 }
 

@@ -239,7 +239,7 @@ impl Plugin for MenuPlugin {
             .init_resource::<MenuConfig>()
             .add_message::<MenuQuitRequested>()
             .add_systems(PreUpdate, toggle_menu.after(crate::CouchSystems::Input).before(crate::ui::UiNavSystems))
-            .add_systems(Update, (refresh_values, update_stick_view))
+            .add_systems(Update, (refresh_values, update_stick_view, log_pause_menu))
             .add_observer(on_adjust)
             .add_observer(on_activate);
     }
@@ -559,6 +559,13 @@ fn refresh_values(comfort: Res<Comfort>, mut values: Query<(&SettingValue, &mut 
         if text.0 != t {
             text.0 = t;
         }
+    }
+}
+
+/// For the log (Phase 6, D): when the pause menu opens and closes.
+fn log_pause_menu(paused: Res<CouchPaused>) {
+    if paused.is_changed() && !paused.is_added() {
+        info!("pause menu {}", if paused.0 { "opened" } else { "closed" });
     }
 }
 
