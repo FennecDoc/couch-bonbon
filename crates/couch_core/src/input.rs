@@ -1,8 +1,9 @@
 //! Controller normalisation: positional [`CouchAction`]s from any gamepad, controller
 //! family detection for glyphs, radial deadzones, and navigation repeat.
 //!
-//! Buttons are **positional** (D-008): Confirm is always the bottom face button
-//! (Cross on DualSense, B on Switch Pro, A on Xbox-style pads).
+//! Buttons are positional (D-008) except on Switch Pro controllers (D-036): Confirm is the
+//! bottom face button (Cross on DualSense, A on Xbox-style pads) and Back the right one,
+//! but a Switch Pro confirms with A (right) and goes back with B (bottom), as on a Switch.
 
 use bevy::{
     input::gamepad::{GamepadAxisChangedEvent, GamepadConnection, GamepadConnectionEvent},
@@ -17,9 +18,9 @@ use crate::settings::Comfort;
 /// Platform-wide logical actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CouchAction {
-    /// Bottom face button.
+    /// Bottom face button (A, the right face button, on a Switch Pro).
     Confirm,
-    /// Right face button.
+    /// Right face button (B, the bottom face button, on a Switch Pro).
     Back,
     /// Left face button.
     Alt,
@@ -47,8 +48,12 @@ impl CouchAction {
         CouchAction::TabRight,
     ];
 
-    pub fn gamepad_button(self) -> GamepadButton {
+    /// The button bound to this action on a controller of `family` (the controller's own
+    /// family, never the button-label setting).
+    pub fn gamepad_button(self, family: ControllerFamily) -> GamepadButton {
         match self {
+            CouchAction::Confirm if family == ControllerFamily::Nintendo => GamepadButton::East,
+            CouchAction::Back if family == ControllerFamily::Nintendo => GamepadButton::South,
             CouchAction::Confirm => GamepadButton::South,
             CouchAction::Back => GamepadButton::East,
             CouchAction::Alt => GamepadButton::West,
@@ -101,7 +106,9 @@ pub fn detect_family(vendor_id: Option<u16>, name: &str) -> ControllerFamily {
         .any(|k| n.contains(k))
     {
         ControllerFamily::PlayStation
-    } else if ["nintendo", "switch", "pro controller", "joy-con"].iter().any(|k| n.contains(k)) {
+    } else if ["nintendo", "switch", "joy-con"].iter().any(|k| n.contains(k)) || n.trim() == "pro controller" {
+        // A bare "Pro Controller" is how Windows names a Switch Pro over Bluetooth; other
+        // brands' "… Pro Controller" pads are not Nintendo layout.
         ControllerFamily::Nintendo
     } else {
         ControllerFamily::Generic
@@ -513,7 +520,7 @@ pub(crate) fn update_couch_input(
         state.just_pressed.clear();
         state.pressed.clear();
         for action in CouchAction::ALL {
-            let b = action.gamepad_button();
+            let b = action.gamepad_button(family);
             if pad.just_pressed(b) {
                 state.just_pressed.insert(action);
             }
@@ -606,8 +613,9 @@ pub(crate) fn update_couch_input(
     for (entity, pad) in &gamepads {
         tap = tap.or(dpad_tap(pad));
         flick = flick.or_else(|| stick_tap(entity));
+        let family = input.pads.iter().find(|p| p.entity == entity).map(|p| p.family).unwrap_or_default();
         for action in CouchAction::ALL {
-            let b = action.gamepad_button();
+            let b = action.gamepad_button(family);
             if pad.just_pressed(b) {
                 input.just_pressed.insert(action);
             }

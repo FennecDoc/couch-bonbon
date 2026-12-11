@@ -61,7 +61,7 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 
 ### Using it
 - Opens borderless fullscreen on the **primary** display. Set the TV as the main display in Windows (Settings → System → Display → "Make this my main display"), or use `--windowed` for a desktop window.
-- **Options / + / Menu**: pause & comfort menu. D-pad or left stick moves, **Cross / B / A** (bottom button) changes or selects, **Circle / A / B** (right button) closes.
+- **Options / + / Menu**: pause & comfort menu. D-pad or left stick moves, **Cross / A / A** (Confirm) changes or selects, **Circle / B / B** (Back) closes. Confirm is the bottom button, except on a Switch Pro, where it is **A** (right) and Back is **B** (bottom), as on a Switch.
 - In the menu, **L1 / R1** (L / R, LB / RB) switch between the two columns; Left/Right change the focused setting.
 - **Hold Create / − / View for 1.5 s** (or start with `--diagnostics`): diagnostics overlay (controller name and USB ids, detected family, last button pressed, monitor, refresh rate, scale factor).
 - If prompts don't match your controller, set **Button prompts** in the menu manually.
@@ -103,15 +103,15 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
   **Too old**), are shown greyed out with the reason.
 
 ### Bonbon Rover
-- **Title:** press the bottom button (Cross / B / A) to play.
-- **Who's playing?** Each controller presses the bottom button to join, pushes left or right to
+- **Title:** press Confirm (Cross / A / A) to play.
+- **Who's playing?** Each controller presses Confirm to join, pushes left or right to
   pick Player 1 or Player 2, and presses it again when ready. (Alone: press it three times.)
-  Back (right button) un-readies, steps back, then leaves.
-- **Driving:** tilt the left stick towards where you want to go; the bottom button boosts.
+  Back (Circle / B / B) un-readies, steps back, then leaves.
+- **Driving:** tilt the left stick towards where you want to go; Confirm boosts.
   Collect bonbons (gold ones are worth 3). In two-player, ramming the other rover hard knocks a
   bonbon loose. Rounds last 90 seconds.
 - **Options / +:** pause and settings (now including **Volume**). If a controller disconnects, the
-  game pauses until any free controller presses the bottom button.
+  game pauses until any free controller presses Confirm.
 - Saves (`records.json`) and the log: `%APPDATA%\couch_bonbon\saves\bonbon_rover\`.
   The diagnostics overlay now also shows frame pacing (median / 99% / worst frame time, late frames).
 
@@ -126,7 +126,7 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
 See `docs/Phase-5-Digest.pdf` for the full combined Phases 1–5 checklist.
 1. Does it fill the TV at native resolution, without tearing or stutter?
 2. With a DualSense, then a Switch Pro: do the prompts switch to shapes/letters automatically? Which family does the diagnostics overlay show, and what vendor/product ids?
-3. Is the **bottom** face button "confirm" on both pads? (If Switch Pro A/B feel swapped, note it.)
+3. Does Cross confirm on the DualSense and **A** on the Switch Pro, and do the prompts show those buttons?
 4. Do gamma, brightness limit, night dimming and blue-light filter visibly change the whole picture, including the menu?
 5. Is the text comfortably readable from the couch at 100% UI size?
 6. If anything looks wrong, attach `couch.log` (it also lists every monitor's name; to force a monitor, set `monitor = "<name>"` under `[display]` in `comfort.toml`).

@@ -213,8 +213,8 @@ Start
 -----
 1. Keep this folder together (the launcher and the games folder belong side by side).
 2. Double-click {exe}. It opens fullscreen on the main display.
-   Use a controller: Left/Right pick a game, the bottom button (Cross / B / A) plays it,
-   Options / + opens the settings menu, the right button (Circle / A / B) quits.
+   Use a controller: Left/Right pick a game, Confirm (Cross, or A on a Switch Pro) plays
+   it, Options / + opens the settings menu, Back (Circle, or B on a Switch Pro) quits.
    The keyboard works too: arrows move, Enter plays, Esc opens the settings menu,
    Backspace goes back. (To switch the keyboard off: keyboard = false under [input]
    in comfort.toml.)

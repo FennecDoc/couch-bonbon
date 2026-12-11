@@ -266,6 +266,13 @@ impl Default for FitToScreen {
     }
 }
 
+/// Keeps a new [`FitToScreen`] panel hidden until it has been measured and scaled, so it is
+/// never drawn for a frame at full size (spilling off the screen): spawn the panel with
+/// `Visibility::Hidden` and this marker, and it is shown once scaled. A panel that replaces
+/// one already on screen can instead start visible at that panel's scale (`UiTransform`).
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct HideUntilFitted;
+
 /// Scale factor that fits `content` inside `margin * available` (never enlarges).
 pub fn fit_scale(content: Vec2, available: Vec2, margin: f32) -> f32 {
     if content.x <= 0.0 || content.y <= 0.0 {
@@ -275,15 +282,32 @@ pub fn fit_scale(content: Vec2, available: Vec2, margin: f32) -> f32 {
 }
 
 fn fit_to_screen(
+    mut commands: Commands,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut q: Query<(&FitToScreen, &ComputedNode, &mut UiTransform)>,
+    mut q: Query<(
+        Entity,
+        &FitToScreen,
+        &ComputedNode,
+        &mut UiTransform,
+        Option<&mut Visibility>,
+        Has<HideUntilFitted>,
+    )>,
 ) {
     let Ok(window) = window.single() else { return };
     let available = Vec2::new(window.resolution.physical_width() as f32, window.resolution.physical_height() as f32);
-    for (fit, computed, mut transform) in &mut q {
+    for (entity, fit, computed, mut transform, visibility, waiting) in &mut q {
+        if computed.size.x <= 0.0 || computed.size.y <= 0.0 {
+            continue; // not measured yet (spawned this frame)
+        }
         let s = fit_scale(computed.size, available, fit.margin);
         if (transform.scale.x - s).abs() > 1e-3 {
             transform.scale = Vec2::splat(s);
+        }
+        if waiting {
+            if let Some(mut v) = visibility {
+                *v = Visibility::Inherited;
+            }
+            commands.entity(entity).remove::<HideUntilFitted>();
         }
     }
 }

@@ -1,4 +1,5 @@
-//! Headless join-screen and reconnect tests with simulated DualSense and Switch Pro pads.
+//! Headless join-screen and reconnect tests with simulated DualSense and Switch Pro pads
+//! (a Switch Pro confirms with A, the right face button: D-036).
 
 mod common;
 
@@ -34,12 +35,12 @@ fn two_players_join_pick_sides_and_start() {
     assert!(app.world().resource::<GameplayGate>().is_blocked());
 
     tap(&mut app, ds, GamepadButton::South); // join
-    tap(&mut app, sp, GamepadButton::South); // join
+    tap(&mut app, sp, GamepadButton::East); // join
     hold_dir(&mut app, ds, GamepadButton::DPadRight); // DualSense → Player 2
     hold_dir(&mut app, sp, GamepadButton::DPadLeft); // Switch Pro → Player 1
     tap(&mut app, ds, GamepadButton::South); // ready
     assert!(outcomes(&mut app).is_empty());
-    tap(&mut app, sp, GamepadButton::South); // ready → start
+    tap(&mut app, sp, GamepadButton::East); // ready → start
 
     assert_eq!(outcomes(&mut app), vec![JoinOutcome::Ready]);
     let slots = app.world().resource::<PlayerSlots>();
@@ -56,7 +57,7 @@ fn single_player_first_confirm_wins_and_does_not_leak() {
     let sp = switch_pro(&mut app);
     app.insert_resource(JoinRequest::new(1, 1));
     app.update();
-    button(&mut app, sp, GamepadButton::South, 1.0);
+    button(&mut app, sp, GamepadButton::East, 1.0);
     assert_eq!(outcomes(&mut app), vec![JoinOutcome::Ready]);
     assert_eq!(app.world().resource::<PlayerSlots>().slots, vec![Some(PadId::Gamepad(sp))]);
     // The Confirm that started the game is still held: gameplay must not see it.
@@ -95,7 +96,7 @@ fn disconnected_player_is_replaced_by_a_free_controller() {
     assert!(app.world().contains_resource::<ReconnectNeeded>());
 
     let new_pad = switch_pro(&mut app);
-    tap(&mut app, new_pad, GamepadButton::South);
+    tap(&mut app, new_pad, GamepadButton::East);
     app.update();
     assert!(!app.world().contains_resource::<ReconnectNeeded>());
     assert_eq!(app.world().resource::<PlayerSlots>().slots[1], Some(PadId::Gamepad(new_pad)));
@@ -138,4 +139,58 @@ fn confirm_that_closes_the_menu_does_not_join() {
     app.update();
     let state = app.world().get_resource::<couch_core::join::JoinState>().unwrap();
     assert!(state.entries.is_empty(), "the Resume press must not join the pad");
+}
+
+/// The visible join screen: (root entity, panel scale, panel visibility).
+fn join_screen(app: &mut App) -> Option<(Entity, Vec2, Visibility)> {
+    use couch_core::ui::FitToScreen;
+    let world = app.world_mut();
+    let root = world.query_filtered::<Entity, (With<Node>, With<GlobalZIndex>)>().iter(world).next()?;
+    let (scale, vis) = world
+        .query_filtered::<(&UiTransform, &Visibility), With<FitToScreen>>()
+        .iter(world)
+        .next()
+        .map(|(t, v)| (t.scale, *v))?;
+    Some((root, scale, vis))
+}
+
+/// The flicker the owner saw in Firefly Meadow (four players: the screen is scaled to fit):
+/// presses that change nothing must not redraw the screen, and a real redraw must start at
+/// the scale already on screen instead of full size for a frame.
+#[test]
+fn join_screen_redraws_only_on_change_and_never_at_full_size() {
+    let mut app = join_app();
+    app.insert_resource(couch_core::ui::CouchFonts { regular: default(), bold: default() });
+    let ds = dualsense(&mut app);
+    let sp = switch_pro(&mut app);
+    app.insert_resource(JoinRequest { first: Some(PadId::Gamepad(ds)), ..JoinRequest::new(1, 4) });
+    app.update();
+    app.update();
+
+    // First open: hidden until measured and scaled.
+    let (root, _, vis) = join_screen(&mut app).expect("join screen shown");
+    assert_eq!(vis, Visibility::Hidden);
+    // As fit-to-screen would do once measured (four columns are wider than 1080p).
+    {
+        let world = app.world_mut();
+        let mut q = world.query_filtered::<(&mut UiTransform, &mut Visibility), With<couch_core::ui::FitToScreen>>();
+        let (mut t, mut v) = q.single_mut(world).unwrap();
+        t.scale = Vec2::splat(0.8);
+        *v = Visibility::Inherited;
+    }
+
+    // The Switch Pro hasn't joined: B (Back) and Left change nothing, so no redraw.
+    tap(&mut app, sp, GamepadButton::South);
+    tap(&mut app, sp, GamepadButton::DPadLeft);
+    let (same_root, ..) = join_screen(&mut app).unwrap();
+    assert_eq!(same_root, root, "a press that changes nothing must not redraw the join screen");
+
+    // A (Confirm) joins: redrawn, already at the scale on screen and visible.
+    tap(&mut app, sp, GamepadButton::East);
+    let (new_root, scale, vis) = join_screen(&mut app).unwrap();
+    assert_ne!(new_root, root);
+    assert_eq!(scale, Vec2::splat(0.8));
+    assert_eq!(vis, Visibility::Inherited);
+    let state = app.world().resource::<couch_core::join::JoinState>();
+    assert_eq!(state.entries.len(), 2);
 }

@@ -221,3 +221,15 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   so no finer Windows timer (`timeBeginPeriod`) is needed.
 - Still waiting for the laptop test: GPU % and temperature before and after, the Rover log (how Windows reports the
   chip, which calibrates the detection rule), `present_mode`, and the Phase 5 and 6 hardware checks (D-030, D-032).
+
+## D-036 — A confirms on Switch Pro controllers (2026-12-11)
+- Supersedes D-008's positional rule for the Switch Pro only: the owner asked for "A confirm on Pro Controllers, like
+  a Switch". On a Nintendo-family controller Confirm is A (right face button) and Back is B (bottom); other buttons
+  and all other controllers are unchanged. The binding follows the controller's own detected family, never the
+  button-label setting, and prompts are derived from the binding.
+- Detection by name only counts "Nintendo", "Switch", "Joy-Con" or a bare "Pro Controller" as Switch layout; the USB
+  vendor id still decides first.
+- The join screen redraws only on a real change and never shows a frame at full size before it is scaled (the Firefly
+  Meadow flicker). From the owner's test, joining worked in Bonbon Rover, so the Phase 6 join-order trap (C) was not
+  seen; C stays unbuilt unless it comes back.
+- Plan and evidence: `docs/plans/phase-7-fixes.md`. Unverified on hardware until the owner's laptop check.

@@ -19,7 +19,7 @@ use bevy::{math::CompassOctant, prelude::*};
 use crate::glyphs::{ButtonGlyph, GlyphFamilyOverride};
 use crate::input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, PadId};
 use crate::menu::CouchPaused;
-use crate::ui::{CouchFonts, FitToScreen, bold_text, hint_bar, text, theme};
+use crate::ui::{CouchFonts, FitToScreen, HideUntilFitted, bold_text, hint_bar, text, theme};
 
 /// Start player assignment. Removed when it finishes.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -274,6 +274,10 @@ fn log_non_player_input(
 #[derive(Component)]
 struct JoinRoot;
 
+/// The join screen's scaled panel (inside [`JoinRoot`]).
+#[derive(Component)]
+struct JoinPanel;
+
 #[derive(Component)]
 struct ReconnectRoot;
 
@@ -313,19 +317,34 @@ fn run_join(
     state: Option<ResMut<JoinState>>,
     request: Option<Res<JoinRequest>>,
     mut outcome: MessageWriter<JoinOutcome>,
+    mut strays: Local<bevy::platform::collections::HashSet<PadId>>,
 ) {
-    let (Some(mut state), Some(_)) = (state, request) else { return };
+    let (Some(mut current), Some(_)) = (state, request) else { return };
+    if current.is_added() {
+        strays.clear();
+    }
     // Drop controllers that disconnected.
     let live = input.pad_ids();
-    if state.entries.iter().any(|e| !live.contains(&e.pad)) {
-        state.entries.retain(|e| live.contains(&e.pad));
+    if current.entries.iter().any(|e| !live.contains(&e.pad)) {
+        current.entries.retain(|e| live.contains(&e.pad));
     }
     if paused.0 || input.menu_open_this_frame() {
         return;
     }
+    // Work on a copy and store it only if something changed: a press that changes nothing
+    // (Back or a direction from a controller that hasn't joined) must not redraw the screen.
+    let mut state = current.clone();
     let mut finish = None;
     for id in live {
         let Some(dev) = input.device(id) else { continue };
+        // For the log: a controller that presses something other than Confirm before joining.
+        if !state.entries.iter().any(|e| e.pad == id)
+            && !dev.just_pressed(CouchAction::Confirm)
+            && dev.any_input()
+            && strays.insert(id)
+        {
+            info!("join screen: {id:?} ({:?}) pressed a button but hasn't joined (Confirm joins)", dev.family);
+        }
         let mut events = Vec::new();
         if dev.just_pressed(CouchAction::Confirm) {
             events.push(JoinInput::Confirm);
@@ -353,6 +372,7 @@ fn run_join(
             break;
         }
     }
+    current.set_if_neq(state.clone());
     if finish.is_none() && state.can_start() {
         finish = Some((JoinOutcome::Ready, state.slots()));
     }
@@ -439,6 +459,7 @@ fn rebuild_join_ui(
     mut commands: Commands,
     state: Option<Res<JoinState>>,
     roots: Query<Entity, With<JoinRoot>>,
+    panels: Query<&UiTransform, With<JoinPanel>>,
     fonts: Res<CouchFonts>,
 ) {
     let Some(state) = state.filter(|s| s.max > 1) else {
@@ -450,6 +471,10 @@ fn rebuild_join_ui(
     if !state.is_changed() && !roots.is_empty() {
         return;
     }
+    // The new panel starts at the scale of the one it replaces, so it is never drawn for a
+    // frame at full size (four players are wider than a 1080p screen). On first open it
+    // stays hidden until measured.
+    let previous_scale = panels.iter().next().map(|t| t.scale);
     for r in &roots {
         commands.entity(r).despawn();
     }
@@ -522,6 +547,10 @@ fn rebuild_join_ui(
                 ..default()
             },
             FitToScreen::default(),
+            JoinPanel,
+            UiTransform { scale: previous_scale.unwrap_or(Vec2::ONE), ..default() },
+            if previous_scale.is_some() { Visibility::Inherited } else { Visibility::Hidden },
+            HideUntilFitted,
             Children::spawn((
                 Spawn(bold_text("Who's playing?", theme::FONT_TITLE, theme::TEXT, &fonts)),
                 Spawn((

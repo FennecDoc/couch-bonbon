@@ -28,15 +28,30 @@ fn detects_families_and_switches_prompts_to_last_used_pad() {
     button(&mut app, dualsense, GamepadButton::South, 0.0);
     assert!(!input(&app).pressed(CouchAction::Confirm));
 
-    // Bottom face button on the Switch Pro (labelled B): also Confirm, prompts flip.
-    button(&mut app, switch_pro, GamepadButton::South, 1.0);
+    // The Switch Pro confirms with A (right face button), as on a Switch (D-036); prompts flip.
+    button(&mut app, switch_pro, GamepadButton::East, 1.0);
     assert!(input(&app).just_pressed(CouchAction::Confirm));
+    assert!(!input(&app).pressed(CouchAction::Back));
     assert_eq!(input(&app).active_pad, Some(switch_pro));
     assert_eq!(input(&app).glyph_family, ControllerFamily::Nintendo);
+    button(&mut app, switch_pro, GamepadButton::East, 0.0);
 
-    // Right face button is Back on both.
-    button(&mut app, switch_pro, GamepadButton::East, 1.0);
+    // Back: B (bottom) on the Switch Pro, Circle (right) on the DualSense.
+    button(&mut app, switch_pro, GamepadButton::South, 1.0);
     assert!(input(&app).just_pressed(CouchAction::Back));
+    assert!(!input(&app).pressed(CouchAction::Confirm));
+    button(&mut app, switch_pro, GamepadButton::South, 0.0);
+    button(&mut app, dualsense, GamepadButton::East, 1.0);
+    assert!(input(&app).just_pressed(CouchAction::Back));
+}
+
+#[test]
+fn only_a_bare_pro_controller_name_counts_as_switch_layout() {
+    use couch_core::input::detect_family;
+    assert_eq!(detect_family(None, "Pro Controller"), ControllerFamily::Nintendo);
+    assert_eq!(detect_family(None, "Nintendo Switch Pro Controller"), ControllerFamily::Nintendo);
+    assert_eq!(detect_family(None, "PowerA OPS Pro Controller"), ControllerFamily::Generic);
+    assert_eq!(detect_family(None, "Revolution Pro Controller 2"), ControllerFamily::Generic);
 }
 
 #[test]
@@ -98,7 +113,7 @@ fn each_pad_has_its_own_buttons_and_sticks() {
     let sp = switch_pro(&mut app);
     axis(&mut app, ds, GamepadAxis::LeftStickX, 1.0);
     axis(&mut app, sp, GamepadAxis::LeftStickY, -1.0);
-    button(&mut app, sp, GamepadButton::South, 1.0);
+    button(&mut app, sp, GamepadButton::East, 1.0);
 
     let i = input(&app);
     let a = i.player(PadId::Gamepad(ds)).unwrap();

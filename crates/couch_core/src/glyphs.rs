@@ -25,43 +25,52 @@ pub enum GlyphFace {
     Text(&'static str),
 }
 
-/// Positional mapping from action to the label printed on that physical button.
-pub fn glyph_face(family: ControllerFamily, action: CouchAction) -> GlyphFace {
-    use CouchAction::*;
+/// The label printed on `button` on a controller of `family`.
+pub fn button_face(family: ControllerFamily, button: GamepadButton) -> GlyphFace {
+    use GamepadButton as B;
     use GlyphFace::*;
     match family {
-        ControllerFamily::PlayStation => match action {
-            Confirm => Shape(GlyphShape::Cross),
-            Back => Shape(GlyphShape::Circle),
-            Alt => Shape(GlyphShape::Square),
-            Extra => Shape(GlyphShape::Triangle),
-            Pause => Text("Options"),
-            Select => Text("Create"),
-            TabLeft => Text("L1"),
-            TabRight => Text("R1"),
+        ControllerFamily::PlayStation => match button {
+            B::South => Shape(GlyphShape::Cross),
+            B::East => Shape(GlyphShape::Circle),
+            B::West => Shape(GlyphShape::Square),
+            B::North => Shape(GlyphShape::Triangle),
+            B::Start => Text("Options"),
+            B::Select => Text("Create"),
+            B::LeftTrigger => Text("L1"),
+            B::RightTrigger => Text("R1"),
+            _ => Text("?"),
         },
-        // Switch Pro: positional, so the bottom button (Confirm) is labelled B.
-        ControllerFamily::Nintendo => match action {
-            Confirm => Text("B"),
-            Back => Text("A"),
-            Alt => Text("Y"),
-            Extra => Text("X"),
-            Pause => Text("+"),
-            Select => Text("-"),
-            TabLeft => Text("L"),
-            TabRight => Text("R"),
+        ControllerFamily::Nintendo => match button {
+            B::South => Text("B"),
+            B::East => Text("A"),
+            B::West => Text("Y"),
+            B::North => Text("X"),
+            B::Start => Text("+"),
+            B::Select => Text("-"),
+            B::LeftTrigger => Text("L"),
+            B::RightTrigger => Text("R"),
+            _ => Text("?"),
         },
-        ControllerFamily::Generic => match action {
-            Confirm => Text("A"),
-            Back => Text("B"),
-            Alt => Text("X"),
-            Extra => Text("Y"),
-            Pause => Text("Menu"),
-            Select => Text("View"),
-            TabLeft => Text("LB"),
-            TabRight => Text("RB"),
+        ControllerFamily::Generic => match button {
+            B::South => Text("A"),
+            B::East => Text("B"),
+            B::West => Text("X"),
+            B::North => Text("Y"),
+            B::Start => Text("Menu"),
+            B::Select => Text("View"),
+            B::LeftTrigger => Text("LB"),
+            B::RightTrigger => Text("RB"),
+            _ => Text("?"),
         },
     }
+}
+
+/// What a prompt shows for `action`: the label (in `labels` style) of the button the action
+/// is bound to on a controller of `pad` family. Deriving it from the binding keeps the two
+/// from drifting apart (on a Switch Pro, Confirm is A).
+pub fn glyph_face(labels: ControllerFamily, pad: ControllerFamily, action: CouchAction) -> GlyphFace {
+    button_face(labels, action.gamepad_button(pad))
 }
 
 /// Rasterise an anti-aliased white outline of `shape` into an RGBA8 buffer.
@@ -157,7 +166,7 @@ pub struct ButtonGlyph(pub CouchAction);
 pub struct GlyphFamilyOverride(pub ControllerFamily);
 
 #[derive(Component)]
-pub(crate) struct GlyphRendered(ControllerFamily);
+pub(crate) struct GlyphRendered(ControllerFamily, ControllerFamily);
 
 pub(crate) fn update_glyphs(
     mut commands: Commands,
@@ -174,11 +183,12 @@ pub(crate) fn update_glyphs(
 ) {
     let Some(images) = images else { return };
     for (entity, glyph, mut node, mut bg, rendered, family_override) in &mut glyphs {
-        let family = family_override.map_or(input.glyph_family, |o| o.0);
-        if rendered.is_some_and(|r| r.0 == family) {
+        // Labels follow the setting; the binding follows the controller itself.
+        let (labels, pad) = family_override.map_or((input.glyph_family, input.detected_family), |o| (o.0, o.0));
+        if rendered.is_some_and(|r| (r.0, r.1) == (labels, pad)) {
             continue;
         }
-        let face = glyph_face(family, glyph.0);
+        let face = glyph_face(labels, pad, glyph.0);
         let wide = matches!(face, GlyphFace::Text(t) if t.chars().count() > 2);
         node.min_width = px(theme::GLYPH_SIZE);
         node.height = px(theme::GLYPH_SIZE);
@@ -201,7 +211,7 @@ pub(crate) fn update_glyphs(
         commands.queue(move |world: &mut World| {
             let Ok(mut e) = world.get_entity_mut(entity) else { return };
             e.despawn_related::<Children>();
-            e.insert(GlyphRendered(family));
+            e.insert(GlyphRendered(labels, pad));
             match image {
                 Some(image) => {
                     e.with_child((
@@ -226,14 +236,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn confirm_is_positional() {
-        assert_eq!(
-            glyph_face(ControllerFamily::PlayStation, CouchAction::Confirm),
-            GlyphFace::Shape(GlyphShape::Cross)
-        );
-        assert_eq!(glyph_face(ControllerFamily::Nintendo, CouchAction::Confirm), GlyphFace::Text("B"));
-        assert_eq!(glyph_face(ControllerFamily::Nintendo, CouchAction::Back), GlyphFace::Text("A"));
-        assert_eq!(glyph_face(ControllerFamily::Generic, CouchAction::Confirm), GlyphFace::Text("A"));
+    fn prompts_name_the_button_each_controller_confirms_with() {
+        use ControllerFamily::*;
+        let face = |labels, pad, action| glyph_face(labels, pad, action);
+        assert_eq!(face(PlayStation, PlayStation, CouchAction::Confirm), GlyphFace::Shape(GlyphShape::Cross));
+        // A Switch Pro confirms with A and goes back with B, as on a Switch (D-036).
+        assert_eq!(face(Nintendo, Nintendo, CouchAction::Confirm), GlyphFace::Text("A"));
+        assert_eq!(face(Nintendo, Nintendo, CouchAction::Back), GlyphFace::Text("B"));
+        assert_eq!(face(Nintendo, Nintendo, CouchAction::Alt), GlyphFace::Text("Y"));
+        assert_eq!(face(Nintendo, Nintendo, CouchAction::Extra), GlyphFace::Text("X"));
+        assert_eq!(face(Generic, Generic, CouchAction::Confirm), GlyphFace::Text("A"));
+        // Switch labels chosen in Settings on a pad that confirms with the bottom button:
+        // the prompt names that bottom button (B), not the Switch habit.
+        assert_eq!(face(Nintendo, Generic, CouchAction::Confirm), GlyphFace::Text("B"));
+        // PlayStation labels on a Switch Pro: Confirm is the right button, drawn as a circle.
+        assert_eq!(face(PlayStation, Nintendo, CouchAction::Confirm), GlyphFace::Shape(GlyphShape::Circle));
     }
 
     #[test]
