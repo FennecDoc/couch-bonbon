@@ -22,6 +22,7 @@ pub mod assets;
 pub mod comfort_pass;
 pub mod diagnostics;
 pub mod display;
+pub mod frame_cap;
 pub mod glyphs;
 pub mod input;
 pub mod join;
@@ -212,6 +213,7 @@ impl Plugin for CouchCorePlugin {
                 assets::AssetPreloadPlugin,
                 join::JoinPlugin,
                 perf::PerfPlugin,
+                frame_cap::FrameCapPlugin,
             ))
             .add_systems(Startup, glyphs::create_glyph_images)
             .add_systems(

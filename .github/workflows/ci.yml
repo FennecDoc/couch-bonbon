@@ -44,6 +44,8 @@ jobs:
       - run: cargo test --no-fail-fast -p couch_contract -p couch_core -p bonbon_rover -p firefly_meadow -p couch_launcher -p couch_archive -p couch_pack -p cargo-couch -p xtask
       # Release bundle (static C runtime), DLL import check against Windows' own DLLs, and
       # the release zip.
+      - name: Sleep precision (decides whether the frame cap needs a finer Windows timer)
+        run: cargo test -p couch_core --lib sleep_precision -- --nocapture
       - name: Build the release (bundle + import check + zip)
         run: cargo xtask release
       - name: Self-check Bonbon Rover (no window, no GPU)

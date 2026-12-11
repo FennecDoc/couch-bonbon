@@ -27,7 +27,8 @@ pub fn ui_scale_for(physical_height: u32, os_scale_factor: f32, user_multiplier:
 pub fn present_mode(pref: PresentModePref) -> PresentMode {
     match pref {
         PresentModePref::Fifo => PresentMode::Fifo,
-        // Bevy falls back to Fifo if the surface does not support Mailbox.
+        // Where the surface lacks Mailbox, Bevy tries Immediate (tearing, uncapped) before
+        // Fifo; the frame cap (frame_cap.rs) keeps this mode from rendering flat out.
         PresentModePref::Mailbox => PresentMode::Mailbox,
     }
 }
