@@ -242,10 +242,11 @@ fn choose_tier(comfort: Res<Comfort>, mut state: ResMut<GraphicsTier>, mut logge
     // Log every change, and once after detection even if the tier stayed the same.
     if state.tier != tier || (state.detected.is_some() && !*logged) {
         *logged = state.detected.is_some();
-        let why = match (g.quality, g.stepped_down_for(&state.fingerprint)) {
-            (QualityPref::Fixed(_), _) => "chosen in Settings",
-            (QualityPref::Auto, Some(_)) => "auto, lowered earlier on this hardware",
-            (QualityPref::Auto, None) => "auto",
+        let lowered = state.detected.is_some_and(|d| tier < d);
+        let why = match g.quality {
+            QualityPref::Fixed(_) => "chosen in Settings",
+            QualityPref::Auto if lowered => "auto, lowered earlier on this hardware",
+            QualityPref::Auto => "auto",
         };
         info!("graphics quality: {} ({why})", tier.label());
         if state.tier != tier {

@@ -2,7 +2,10 @@
 //! the Pause button opens it, changes apply live and are saved to `comfort.toml`.
 
 use bevy::prelude::*;
-use couch_contract::{ComfortSettings, GlyphStyle, PresentModePref, ResponseCurve, comfort::limits};
+use couch_contract::{
+    ComfortSettings, FrameCap, GlyphStyle, GraphicsSettings, PresentModePref, QualityPref, QualityTier, ResponseCurve,
+    comfort::limits,
+};
 
 use crate::input::{CouchAction, CouchInput};
 use crate::settings::{Comfort, CouchSession};
@@ -93,15 +96,19 @@ pub enum SettingKey {
     Deadzone,
     ResponseCurve,
     Volume,
+    Graphics,
+    FrameCap,
 }
 
 impl SettingKey {
-    const DISPLAY: [SettingKey; 6] = [
+    const DISPLAY: [SettingKey; 8] = [
         SettingKey::UiScale,
         SettingKey::Gamma,
         SettingKey::BrightnessCap,
         SettingKey::NightDim,
         SettingKey::BlueLight,
+        SettingKey::Graphics,
+        SettingKey::FrameCap,
         SettingKey::PresentMode,
     ];
     const OTHER: [SettingKey; 7] = [
@@ -129,6 +136,8 @@ impl SettingKey {
             SettingKey::Deadzone => "Stick deadzone",
             SettingKey::ResponseCurve => "Stick response",
             SettingKey::Volume => "Volume",
+            SettingKey::Graphics => "Graphics",
+            SettingKey::FrameCap => "Frame cap",
         }
     }
 
@@ -172,6 +181,12 @@ impl SettingKey {
                 ResponseCurve::Linear => "Linear".into(),
                 ResponseCurve::Exponential => "Precise".into(),
             },
+            SettingKey::Graphics => graphics_text(&s.graphics),
+            SettingKey::FrameCap => match (s.graphics.frame_cap, s.display.present_mode) {
+                // Low latency with no cap renders as fast as the computer can.
+                (FrameCap::Off, PresentModePref::Mailbox) => "Off — no limit, runs hot".into(),
+                (cap, _) => cap.label(),
+            },
         }
     }
 
@@ -205,6 +220,28 @@ impl SettingKey {
                     ResponseCurve::Exponential => ResponseCurve::Linear,
                 }
             }
+            SettingKey::Graphics => {
+                const ORDER: [QualityPref; 4] = [
+                    QualityPref::Auto,
+                    QualityPref::Fixed(QualityTier::Low),
+                    QualityPref::Fixed(QualityTier::Medium),
+                    QualityPref::Fixed(QualityTier::High),
+                ];
+                let i = ORDER.iter().position(|q| *q == s.graphics.quality).unwrap_or(0) as i32;
+                s.graphics.quality = ORDER[(i + delta).rem_euclid(ORDER.len() as i32) as usize];
+                // Choosing Auto again detects again: forget the step-down for this hardware
+                // (the most recent detection is the hardware in use).
+                if s.graphics.quality == QualityPref::Auto
+                    && let Some(fp) = s.graphics.detected.first().map(|d| d.fingerprint.clone())
+                {
+                    s.graphics.forget_step_down(&fp);
+                }
+            }
+            SettingKey::FrameCap => {
+                let order = FrameCap::CHOICES;
+                let i = order.iter().position(|c| *c == s.graphics.frame_cap).unwrap_or(0) as i32;
+                s.graphics.frame_cap = order[(i + delta).rem_euclid(order.len() as i32) as usize];
+            }
             SettingKey::GlyphStyle => {
                 const ORDER: [GlyphStyle; 4] =
                     [GlyphStyle::Auto, GlyphStyle::PlayStation, GlyphStyle::Nintendo, GlyphStyle::Generic];
@@ -213,6 +250,33 @@ impl SettingKey {
             }
         }
     }
+}
+
+/// "Auto — Medium (Intel Iris Xe, 3840×2160)": Auto shows the tier in use on the hardware
+/// detected last (in a game, its own; in the launcher, the last game's).
+fn graphics_text(g: &GraphicsSettings) -> String {
+    match (g.quality, g.detected.first()) {
+        (QualityPref::Fixed(t), _) => t.label().into(),
+        (QualityPref::Auto, None) => "Auto".into(),
+        (QualityPref::Auto, Some(d)) => {
+            format!("Auto — {} ({})", g.effective_tier(&d.fingerprint, d.tier).label(), short_gpu(&d.summary))
+        }
+    }
+}
+
+/// Shorten a GPU summary for the menu: drop trademark marks and parenthesised details.
+fn short_gpu(summary: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in summary.replace("(R)", "").replace("(TM)", "").replace("(tm)", "").chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ").replace(" ,", ",")
 }
 
 #[derive(Component, Clone, Copy)]
@@ -532,10 +596,14 @@ fn on_activate(
     match buttons.get(ev.entity) {
         Ok(MenuButton::Resume) => paused.0 = false,
         Ok(MenuButton::Reset) => {
-            // Keep the chosen monitor; reset everything else.
+            // Keep the chosen monitor and what is known about the hardware; reset the rest.
             let monitor = comfort.settings.display.monitor.clone();
+            let detected = std::mem::take(&mut comfort.settings.graphics.detected);
+            let stepped_down = std::mem::take(&mut comfort.settings.graphics.stepped_down);
             comfort.settings = ComfortSettings::default();
             comfort.settings.display.monitor = monitor;
+            comfort.settings.graphics.detected = detected;
+            comfort.settings.graphics.stepped_down = stepped_down;
         }
         Ok(MenuButton::Quit) if config.quit_exits => {
             exit.write(AppExit::Success);
@@ -590,6 +658,35 @@ fn log_window_focus(mut events: MessageReader<bevy::window::WindowFocused>, sess
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn graphics_rows_cycle_and_auto_detects_again() {
+        let mut s = ComfortSettings::default();
+        s.graphics.record_detected(couch_contract::Detected {
+            fingerprint: "fp".into(),
+            tier: QualityTier::High,
+            summary: "Intel(R) Iris(R) Xe Graphics (DX12), 3840×2160".into(),
+        });
+        s.graphics.record_step_down("fp", QualityTier::Medium);
+        assert_eq!(SettingKey::Graphics.value_text(&s), "Auto — Medium (Intel Iris Xe Graphics, 3840×2160)");
+        SettingKey::Graphics.adjust(&mut s, 1);
+        assert_eq!(SettingKey::Graphics.value_text(&s), "Low");
+        assert_eq!(s.graphics.stepped_down_for("fp"), Some(QualityTier::Medium), "kept while a tier is chosen");
+        SettingKey::Graphics.adjust(&mut s, -1);
+        assert_eq!(s.graphics.quality, QualityPref::Auto);
+        assert_eq!(s.graphics.stepped_down_for("fp"), None, "choosing Auto again detects again");
+        assert_eq!(SettingKey::Graphics.value_text(&s), "Auto — High (Intel Iris Xe Graphics, 3840×2160)");
+
+        assert_eq!(SettingKey::FrameCap.value_text(&s), "Auto");
+        for want in ["30 fps", "60 fps", "120 fps", "Off", "Auto"] {
+            SettingKey::FrameCap.adjust(&mut s, 1);
+            assert_eq!(SettingKey::FrameCap.value_text(&s), want);
+        }
+        s.graphics.frame_cap = FrameCap::Off;
+        s.display.present_mode = PresentModePref::Mailbox;
+        assert_eq!(SettingKey::FrameCap.value_text(&s), "Off — no limit, runs hot");
+        assert_eq!(short_gpu("llvmpipe (LLVM 20.1.2, 256 bits), 1920×1080"), "llvmpipe, 1920×1080");
+    }
 
     #[test]
     fn adjust_steps_and_clamps() {
