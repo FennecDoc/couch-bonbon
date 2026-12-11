@@ -88,8 +88,8 @@ s.append(table([
      "launcher shows a line above the library: a Switch Pro Controller may not work by USB cable on Windows — try "
      "Bluetooth — and the keyboard works too. It goes away as soon as a controller answers."],
     ["<b>D · Log lines</b>", "Game and launcher logs now record each controller connecting (with a count, to spot one that "
-     "keeps dropping out), the first button from each controller, the first input from a controller that isn't a player, "
-     "and the pause menu opening and closing. Your next logs should explain the “screen flash”."],
+     "keeps dropping out), each button and the first stick movement from each controller, input from a controller that isn't a player, "
+     "the pause menu opening and closing (with the controller and button that did it), and the game window losing focus. Your next logs should explain the “screen flash”."],
     ["<b>C · Fairer joining</b>", "<b>Not built yet.</b> Likely cause of “only one player”: the game starts as soon as every "
      "player who has joined is ready, so a second controller that hasn't pressed B yet is left out (reproduced here). The "
      "fix (a short “Starting in 3…” while another controller is connected but hasn't joined) waits for your check."],
@@ -103,7 +103,8 @@ left = bullets([
     "game, and the hint showed with no controller. This found one bug, fixed: a very quick arrow-key tap was lost.",
     "Hint: shows with no controller (also at 175% text) and with a silent controller; not shown once a controller answers.",
     "Two simulated Pro Controllers in Bonbon Rover: three B presses on the first start the game alone; the second one's "
-    "stick changed nothing on screen (the flash didn't happen here); the new log lines appear.",
+    "stick changed nothing on screen (the flash didn't happen here); the new log lines appear, including its Start press "
+    "opening the pause menu.",
 ], sbullet)
 img = Image(SHOTS[0], width=78 * mm, height=78 * mm * 1080 / 1920)
 img2 = Image(SHOTS[1], width=78 * mm, height=78 * mm * 1080 / 1920)
@@ -125,7 +126,8 @@ checks = [
      "hint goes away on the first button."),
     ("3 · Join order", "Bonbon Rover with two Pro Controllers: press B once on <b>each</b>, then B again on each. Does the second "
      "controller show up under “Not playing” after its first B, and do both players get in?"),
-    ("4 · The flash", "If the screen flashes again: what does it look like (dimming, a menu, the window blinking)? Note the time."),
+    ("4 · The flash", "If the screen flashes again: what does it look like (dimming, a menu, the window blinking)? Note the time. "
+     "Is Steam, BetterJoy or DS4Windows running? (They can change what a controller sends.)"),
     ("5 · Phase 5", "Comfort Lab → menu → Freeze test, wait 10 s, hold − and + for 3 s: “You closed Comfort Lab with the controller”."),
 ]
 rows = [["", "Area", "Check"]] + [["☐", f"<b>{a}</b>", b] for a, b in checks]

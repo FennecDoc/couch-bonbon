@@ -84,9 +84,14 @@ fn update_hint(
     mut shown: Query<(&mut Text, &mut Node), With<HintText>>,
     rebuilt: Query<(), Added<HintText>>,
 ) {
-    if connections.read().count() > 0 {
-        state.since_change = 0.0;
+    // A reconnect during a game, or the game itself, restarts the wait: the hint must
+    // not appear the moment the launcher comes back.
+    let reconnected = connections.read().count() > 0;
+    if reconnected {
         state.answered = false;
+    }
+    if reconnected || input.suspended() {
+        state.since_change = 0.0;
     } else {
         state.since_change += time.delta_secs();
     }

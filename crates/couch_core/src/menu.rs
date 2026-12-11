@@ -239,7 +239,7 @@ impl Plugin for MenuPlugin {
             .init_resource::<MenuConfig>()
             .add_message::<MenuQuitRequested>()
             .add_systems(PreUpdate, toggle_menu.after(crate::CouchSystems::Input).before(crate::ui::UiNavSystems))
-            .add_systems(Update, (refresh_values, update_stick_view, log_pause_menu))
+            .add_systems(Update, (refresh_values, update_stick_view, log_pause_menu, log_window_focus))
             .add_observer(on_adjust)
             .add_observer(on_activate);
     }
@@ -563,9 +563,27 @@ fn refresh_values(comfort: Res<Comfort>, mut values: Query<(&SettingValue, &mut 
 }
 
 /// For the log (Phase 6, D): when the pause menu opens and closes.
-fn log_pause_menu(paused: Res<CouchPaused>) {
+/// Log the pause menu opening or closing, with the pad and button that last pressed
+/// anything (Phase 6, D: a stick read as Start would show up here).
+fn log_pause_menu(paused: Res<CouchPaused>, input: Res<CouchInput>) {
     if paused.is_changed() && !paused.is_added() {
-        info!("pause menu {}", if paused.0 { "opened" } else { "closed" });
+        let pad = input.active_pad.map_or_else(|| "none".to_string(), |e| e.to_string());
+        info!(
+            "pause menu {} (last pad {pad}, last button {})",
+            if paused.0 { "opened" } else { "closed" },
+            input.last_raw.as_deref().unwrap_or("none")
+        );
+    }
+}
+
+/// Log the game window gaining or losing focus (Phase 6, D: a flashing window). Only
+/// in a game the launcher started; the launcher logs its own window's focus.
+fn log_window_focus(mut events: MessageReader<bevy::window::WindowFocused>, session: Res<CouchSession>) {
+    for ev in events.read() {
+        if session.launch.is_none() {
+            continue;
+        }
+        info!("game window {} focus", if ev.focused { "gained" } else { "lost" });
     }
 }
 

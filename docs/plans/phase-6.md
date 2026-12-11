@@ -27,9 +27,9 @@ dropped and D becomes the main item.
 | A. Keyboard backup | Done | 5 tests (`couch_core/tests/keyboard.rs`: keys work, switched off, held key after a game, off doesn't block, tap within one frame); **release launcher with real key events** (`xdotool`): arrows pick Firefly Meadow, Enter starts it, the keyboard joins as Player 1, Esc opens the pause menu (`release-keyboard-*.png`). Found and fixed: a key tapped within one frame didn't move. Contract 0.1.2, every 0.1.x accepts every other (tested). |
 | B. Controller hint | Done | 3 rule tests; `launcher-hint-controller-silent.png` (100%), `launcher-hint-no-controller-175.png`; no hint once a controller answers (log) |
 | C. Fairer joining | **Waiting** | trap reproduced with two simulated Pro Controllers (`players ready: [Some(pad), None]`); built after the owner's check |
-| D. Log lines | Done | Rover run with two simulated pads: connection count, first button per pad, input from a non-player, pause menu open/close all logged. The flash wasn't reproduced here. |
+| D. Log lines | Done | Rover run with two simulated pads: connection count, each button once per pad, first stick movement per pad, input from a non-player, pause menu open/close with the pad and button behind it, game window focus lost/gained (when the launcher starts the game) all logged. The flash wasn't reproduced here. |
 | Tests, clippy, fmt | Done | 159 tests; clippy clean (Linux; Windows target in CI) |
-| Windows CI | see D-031 / final report | |
+| Windows CI | Runs on every push | The merge waits for a green run on the final head; recorded with the merge approval in D-032. |
 
 Screenshots: `docs/screenshots/phase-6/`.
 
@@ -37,6 +37,10 @@ Screenshots: `docs/screenshots/phase-6/`.
 - The hint sits in the library layout above the "Library" row (a fixed position overlapped the cards at 175%).
 - Keyboard arrow taps count like D-pad taps (found with real key events on the release build).
 - F3 (diagnostics) works whenever the keyboard is on, not only in debug builds.
+- The connection count is per session, not per pad (with the pad id beside it, a pad that keeps dropping out still shows).
+- After the advisor's review: every distinct button is logged once per pad (not only the first), plus the first stick
+  movement per pad, the pad and button behind each pause-menu change, and the game window's focus. The hint's
+  15-second wait restarts while a game runs, so it can't appear the moment the launcher returns.
 
 ## Exit criteria
 - **A. Keyboard backup in release builds** (launcher and every `couch_core` game): arrow keys / WASD move, **Enter** or

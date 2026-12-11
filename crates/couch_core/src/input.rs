@@ -307,10 +307,11 @@ pub struct CouchInput {
     /// Last raw button pressed, for diagnostics.
     pub last_raw: Option<String>,
     devices: HashMap<PadId, PadState>,
-    /// For the log (Phase 6, D): connections seen this session, and pads whose first
-    /// button has been logged.
+    /// For the log (Phase 6, D): connections seen this session, each button already
+    /// logged per pad, and pads whose first stick movement has been logged.
     connections: u32,
-    first_logged: HashSet<Entity>,
+    first_logged: HashSet<(Entity, GamepadButton)>,
+    stick_logged: HashSet<Entity>,
     gated: bool,
     suspended: bool,
     menu_open_at_start: bool,
@@ -444,7 +445,8 @@ pub(crate) fn track_pads(mut events: MessageReader<GamepadConnectionEvent>, mut 
                 }
             }
             GamepadConnection::Disconnected => {
-                input.first_logged.remove(&ev.gamepad);
+                input.first_logged.retain(|(e, _)| *e != ev.gamepad);
+                input.stick_logged.remove(&ev.gamepad);
                 info!("gamepad disconnected: {}", ev.gamepad);
                 input.pads.retain(|p| p.entity != ev.gamepad);
                 if input.active_pad == Some(ev.gamepad) {
@@ -549,11 +551,23 @@ pub(crate) fn update_couch_input(
 
     // The pad that pressed anything this frame becomes active.
     for (entity, pad) in &gamepads {
+        for button in pad.get_just_pressed() {
+            if input.first_logged.insert((entity, *button)) {
+                info!("first {button:?} from pad {entity}");
+            }
+        }
+        if !input.stick_logged.contains(&entity) {
+            let (l, r) = (pad.left_stick(), pad.right_stick());
+            if l.length() > 0.5 || r.length() > 0.5 {
+                input.stick_logged.insert(entity);
+                info!(
+                    "first stick movement from pad {entity}: left ({:.2}, {:.2}) right ({:.2}, {:.2})",
+                    l.x, l.y, r.x, r.y
+                );
+            }
+        }
         if let Some(button) = pad.get_just_pressed().next() {
             input.last_raw = Some(format!("{button:?}"));
-            if input.first_logged.insert(entity) {
-                info!("first button from pad {entity}: {button:?}");
-            }
             if input.active_pad != Some(entity) {
                 input.active_pad = Some(entity);
                 if let Some(info) = input.pads.iter().find(|p| p.entity == entity) {

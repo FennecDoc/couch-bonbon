@@ -7,7 +7,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - **Decision:** "Done" from the build side = compiles (Linux + Windows), automated tests pass, headless screenshots look right. Hardware sign-off (TV, DualSense, Switch Pro) is done by the project owner on the target laptop.
 - **Target platform:** Windows 10 laptop over HDMI. Owner pulls builds/binaries to test.
 
-## D-002 Keyboard fallback
+## D-002 Keyboard fallback (replaced by D-031)
 - A keyboard fallback is allowed in **debug builds only** (`cfg(debug_assertions)`). Release builds remain gamepad-only.
 
 ## D-003 In-game settings & pause live in the game process
