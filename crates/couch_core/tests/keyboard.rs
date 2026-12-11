@@ -54,6 +54,24 @@ fn keyboard_confirms_moves_and_is_a_device() {
 }
 
 #[test]
+fn a_key_tapped_within_one_frame_still_moves() {
+    let mut app = app();
+    for down in [true, false] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::ArrowRight,
+            logical_key: Key::ArrowRight,
+            state: if down { ButtonState::Pressed } else { ButtonState::Released },
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+    }
+    app.update();
+    assert_eq!(input(&app).nav(), Some(bevy::math::CompassOctant::East));
+    assert_eq!(input(&app).device(PadId::Keyboard).unwrap().nav(), Some(bevy::math::CompassOctant::East));
+}
+
+#[test]
 fn switched_off_the_keyboard_does_nothing() {
     let mut app = app();
     keyboard_off(&mut app);

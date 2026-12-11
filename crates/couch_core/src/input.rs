@@ -389,6 +389,20 @@ fn dpad_tap(pad: &Gamepad) -> Option<CompassOctant> {
     .map(|(_, d)| d)
 }
 
+/// An arrow (or WASD) key pressed this frame, even if already released again (a quick tap,
+/// or a slow frame), as for the D-pad.
+fn key_tap(keys: &ButtonInput<KeyCode>) -> Option<CompassOctant> {
+    [
+        (KeyCode::ArrowUp, KeyCode::KeyW, CompassOctant::North),
+        (KeyCode::ArrowDown, KeyCode::KeyS, CompassOctant::South),
+        (KeyCode::ArrowLeft, KeyCode::KeyA, CompassOctant::West),
+        (KeyCode::ArrowRight, KeyCode::KeyD, CompassOctant::East),
+    ]
+    .into_iter()
+    .find(|(a, b, _)| keys.just_pressed(*a) || keys.just_pressed(*b))
+    .map(|(_, _, d)| d)
+}
+
 fn to_octant(v: Vec2) -> Option<CompassOctant> {
     if v.length() < NAV_THRESHOLD {
         return None;
@@ -516,7 +530,7 @@ pub(crate) fn update_couch_input(
         )
         .normalize_or_zero();
         state.look_stick = Vec2::ZERO;
-        state.update_nav(state.move_stick, None, dt);
+        state.update_nav(state.move_stick, key_tap(&keys), dt);
     }
     input.devices.retain(|id, _| seen.contains(id));
     for state in input.devices.values_mut() {
@@ -618,6 +632,7 @@ pub(crate) fn update_couch_input(
         if kv != Vec2::ZERO {
             dir_vec = kv;
         }
+        tap = tap.or(key_tap(&keys));
     }
 
     // Navigation with hold-to-repeat.
