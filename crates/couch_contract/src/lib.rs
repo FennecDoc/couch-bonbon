@@ -24,7 +24,9 @@ pub use paths::CouchPaths;
 ///
 /// - 0.1.1: exit code 79, "closed by the player" ([`CLOSED_BY_PLAYER_EXIT`]); comfort
 ///   `[input] lifeline`. Additions only: 0.1.0 and 0.1.1 accept each other.
-pub const CONTRACT_VERSION: semver::Version = semver::Version::new(0, 1, 1);
+/// - 0.1.2: comfort `[input] keyboard` (keyboard backup in release builds, D-031). Additions
+///   only: every 0.1.x accepts every other.
+pub const CONTRACT_VERSION: semver::Version = semver::Version::new(0, 1, 2);
 
 /// Folder name used under the platform config/data directories.
 pub const APP_DIR_NAME: &str = "couch_bonbon";

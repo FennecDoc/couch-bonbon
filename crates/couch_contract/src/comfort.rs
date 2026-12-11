@@ -69,6 +69,9 @@ pub struct InputSettings {
     /// Let the player close a game that stopped responding by holding Select + Pause for
     /// 3 seconds (D-028). `false` switches the game's extra controller reader off entirely.
     pub lifeline: bool,
+    /// Keyboard as a backup to the controller (arrows/WASD, Enter/Space, Backspace, Esc),
+    /// in the launcher and games (contract 0.1.2, D-031). `false` ignores the keyboard.
+    pub keyboard: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -138,6 +141,7 @@ impl Default for InputSettings {
             response_curve: ResponseCurve::Linear,
             glyph_style: GlyphStyle::Auto,
             lifeline: true,
+            keyboard: true,
         }
     }
 }

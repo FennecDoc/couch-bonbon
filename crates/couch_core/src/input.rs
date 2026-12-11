@@ -60,8 +60,8 @@ impl CouchAction {
         }
     }
 
-    #[cfg(debug_assertions)]
-    fn debug_keys(self) -> &'static [KeyCode] {
+    /// Keyboard backup keys (D-031; `[input] keyboard`).
+    fn keys(self) -> &'static [KeyCode] {
         match self {
             CouchAction::Confirm => &[KeyCode::Enter, KeyCode::Space],
             CouchAction::Back => &[KeyCode::Backspace],
@@ -164,11 +164,11 @@ pub struct PadInfo {
     pub family: ControllerFamily,
 }
 
-/// One input device a player can hold: a gamepad, or (debug builds only) the keyboard.
+/// One input device a player can hold: a gamepad, or the keyboard (unless switched off).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PadId {
     Gamepad(Entity),
-    /// Development keyboard (D-002). Never present in release builds.
+    /// The keyboard backup (D-031). Absent when `[input] keyboard = false`.
     Keyboard,
 }
 
@@ -330,7 +330,7 @@ impl CouchInput {
         self.nav = Some(dir);
     }
 
-    /// Every connected device, in a stable order (gamepads, then the debug keyboard).
+    /// Every connected device, in a stable order (gamepads, then the keyboard).
     pub fn pad_ids(&self) -> Vec<PadId> {
         let mut ids: Vec<PadId> = self.devices.keys().copied().collect();
         ids.sort();
@@ -430,7 +430,7 @@ pub(crate) fn track_pads(mut events: MessageReader<GamepadConnectionEvent>, mut 
 pub(crate) fn update_couch_input(
     mut input: ResMut<CouchInput>,
     gamepads: Query<(Entity, &Gamepad)>,
-    #[cfg(debug_assertions)] keys: Res<ButtonInput<KeyCode>>,
+    keys: Res<ButtonInput<KeyCode>>,
     comfort: Res<Comfort>,
     time: Res<Time<Real>>,
     gate: Option<Res<GameplayGate>>,
@@ -448,6 +448,7 @@ pub(crate) fn update_couch_input(
     input.menu_open_at_start = menu_open;
 
     let dz = &comfort.settings.input;
+    let keyboard = dz.keyboard;
     let deadzone = |v: Vec2| apply_radial_deadzone(v, dz.inner_deadzone, dz.outer_deadzone, dz.response_curve);
 
     // Per-device state.
@@ -479,18 +480,17 @@ pub(crate) fn update_couch_input(
         let tap = dpad_tap(pad);
         state.update_nav(state.move_stick, tap, dt);
     }
-    #[cfg(debug_assertions)]
-    {
+    if keyboard {
         let state = input.devices.entry(PadId::Keyboard).or_default();
         seen.insert(PadId::Keyboard);
         state.family = ControllerFamily::Generic;
         state.just_pressed.clear();
         state.pressed.clear();
         for action in CouchAction::ALL {
-            if action.debug_keys().iter().any(|k| keys.just_pressed(*k)) {
+            if action.keys().iter().any(|k| keys.just_pressed(*k)) {
                 state.just_pressed.insert(action);
             }
-            if action.debug_keys().iter().any(|k| keys.pressed(*k)) {
+            if action.keys().iter().any(|k| keys.pressed(*k)) {
                 state.pressed.insert(action);
             }
         }
@@ -581,15 +581,14 @@ pub(crate) fn update_couch_input(
         input.look_stick = Vec2::ZERO;
     }
 
-    // Development-only keyboard fallback (D-002).
-    #[cfg(debug_assertions)]
-    {
+    // Keyboard backup (D-031).
+    if keyboard {
         for action in CouchAction::ALL {
-            if action.debug_keys().iter().any(|k| keys.just_pressed(*k)) {
+            if action.keys().iter().any(|k| keys.just_pressed(*k)) {
                 input.just_pressed.insert(action);
                 input.last_raw = Some(format!("keyboard {action:?}"));
             }
-            if action.debug_keys().iter().any(|k| keys.pressed(*k)) {
+            if action.keys().iter().any(|k| keys.pressed(*k)) {
                 input.pressed.insert(action);
             }
         }
@@ -634,9 +633,8 @@ pub(crate) fn update_couch_input(
                 || gamepads
                     .iter()
                     .any(|(_, p)| p.get_pressed().next().is_some() || p.get_just_pressed().next().is_some());
-            #[cfg(debug_assertions)]
-            let anything_down =
-                anything_down || keys.get_pressed().next().is_some() || keys.get_just_pressed().next().is_some();
+            let anything_down = anything_down
+                || (keyboard && (keys.get_pressed().next().is_some() || keys.get_just_pressed().next().is_some()));
             if !anything_down {
                 // This clean frame still reports nothing; input is live from the next one.
                 suspension.awaiting_release = false;

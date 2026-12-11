@@ -1,7 +1,7 @@
 //! On-screen diagnostics and a session log file, so hardware problems on the TV can be
 //! reported without a debugger.
 //!
-//! - Toggle the overlay by holding Select (Create / − / View) for 1.5 s (F3 in debug builds).
+//! - Toggle the overlay by holding Select (Create / − / View) for 1.5 s (or press F3 on the keyboard).
 //!   Start with `--diagnostics` (or `COUCH_DIAGNOSTICS=1`) to show it from the first frame.
 //! - Log file: `<save_dir>/logs/couch.log` (overwritten each run).
 //! - `COUCH_AUTOSHOT=<file.png>` saves a screenshot after `COUCH_AUTOSHOT_FRAME` frames
@@ -182,7 +182,8 @@ fn spawn_overlay(mut commands: Commands, visible: Res<DiagnosticsVisible>) {
 
 fn toggle_overlay(
     input: Res<CouchInput>,
-    #[cfg(debug_assertions)] keys: Res<ButtonInput<KeyCode>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    comfort: Res<crate::settings::Comfort>,
     time: Res<Time<Real>>,
     mut held: Local<f32>,
     mut visible: ResMut<DiagnosticsVisible>,
@@ -196,10 +197,7 @@ fn toggle_overlay(
     } else {
         *held = 0.0;
     }
-    #[cfg(debug_assertions)]
-    {
-        toggle |= keys.just_pressed(KeyCode::F3);
-    }
+    toggle |= comfort.settings.input.keyboard && keys.just_pressed(KeyCode::F3);
     if toggle {
         visible.0 = !visible.0;
     }
