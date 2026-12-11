@@ -5,7 +5,7 @@
 //! (Cross on DualSense, B on Switch Pro, A on Xbox-style pads).
 
 use bevy::{
-    input::gamepad::{GamepadConnection, GamepadConnectionEvent},
+    input::gamepad::{GamepadAxisChangedEvent, GamepadConnection, GamepadConnectionEvent},
     math::CompassOctant,
     platform::collections::{HashMap, HashSet},
     prelude::*,
@@ -404,6 +404,22 @@ fn key_tap(keys: &ButtonInput<KeyCode>) -> Option<CompassOctant> {
     .map(|(_, _, d)| d)
 }
 
+/// The furthest each pad's left stick went this frame, from its change events: a flick
+/// out and back between two updates (a slow frame, or the launcher idling at ~30 updates
+/// per second) leaves the stick centred, but still counts as one step, like a D-pad tap.
+fn stick_peaks(events: &mut MessageReader<GamepadAxisChangedEvent>) -> HashMap<Entity, Vec2> {
+    let mut peaks: HashMap<Entity, Vec2> = HashMap::default();
+    for ev in events.read() {
+        let peak = peaks.entry(ev.entity).or_default();
+        match ev.axis {
+            GamepadAxis::LeftStickX if ev.value.abs() > peak.x.abs() => peak.x = ev.value,
+            GamepadAxis::LeftStickY if ev.value.abs() > peak.y.abs() => peak.y = ev.value,
+            _ => {}
+        }
+    }
+    peaks
+}
+
 fn to_octant(v: Vec2) -> Option<CompassOctant> {
     if v.length() < NAV_THRESHOLD {
         return None;
@@ -462,6 +478,7 @@ pub(crate) fn update_couch_input(
     mut input: ResMut<CouchInput>,
     gamepads: Query<(Entity, &Gamepad)>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut axis_events: MessageReader<GamepadAxisChangedEvent>,
     comfort: Res<Comfort>,
     time: Res<Time<Real>>,
     gate: Option<Res<GameplayGate>>,
@@ -481,6 +498,9 @@ pub(crate) fn update_couch_input(
     let dz = &comfort.settings.input;
     let keyboard = dz.keyboard;
     let deadzone = |v: Vec2| apply_radial_deadzone(v, dz.inner_deadzone, dz.outer_deadzone, dz.response_curve);
+
+    let peaks = stick_peaks(&mut axis_events);
+    let stick_tap = |entity: Entity| peaks.get(&entity).and_then(|p| to_octant(deadzone(*p)));
 
     // Per-device state.
     let mut seen: HashSet<PadId> = HashSet::default();
@@ -508,7 +528,7 @@ pub(crate) fn update_couch_input(
         if dpad != Vec2::ZERO {
             state.move_stick = dpad.normalize_or_zero();
         }
-        let tap = dpad_tap(pad);
+        let tap = dpad_tap(pad).or_else(|| stick_tap(entity));
         state.update_nav(state.move_stick, tap, dt);
     }
     if keyboard {
@@ -580,7 +600,7 @@ pub(crate) fn update_couch_input(
     let mut dir_vec = Vec2::ZERO;
     let mut tap = None;
     for (entity, pad) in &gamepads {
-        tap = tap.or(dpad_tap(pad));
+        tap = tap.or(dpad_tap(pad)).or_else(|| stick_tap(entity));
         for action in CouchAction::ALL {
             let b = action.gamepad_button();
             if pad.just_pressed(b) {

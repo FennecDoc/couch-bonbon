@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub mod art;
+pub mod calm;
 pub mod controller_hint;
 pub mod handover;
 pub mod library;
@@ -77,7 +78,7 @@ pub fn run() -> AppExit {
     if args.iter().any(|a| a == "--check-launch") {
         std::process::exit(checks::check_launch());
     }
-    let mut app = couch_app(CouchAppConfig::new("Couch Bonbon", checks::LAUNCHER_NAMESPACE));
+    let mut app = couch_app(CouchAppConfig::new("Couch Bonbon", checks::LAUNCHER_NAMESPACE).with_low_power_gpu());
     app.add_plugins(LauncherPlugin);
     app.run()
 }
@@ -105,9 +106,11 @@ impl Plugin for LauncherPlugin {
                 handover::HandoverPlugin,
                 library::LibraryPlugin,
                 controller_hint::ControllerHintPlugin,
+                calm::CalmPlugin,
             ))
             .add_systems(Startup, |mut commands: Commands| {
-                commands.spawn(Camera2d);
+                // Flat UI gains nothing from multisampling (Phase 7: less GPU work).
+                commands.spawn((Camera2d, Msaa::Off));
             })
             .init_resource::<UnpackWorker>()
             .add_systems(Update, (update_system_lines, unpack_in_background));

@@ -158,6 +158,32 @@ fn a_tap_inside_one_frame_still_counts() {
     assert_eq!(dev.nav(), Some(CompassOctant::West), "D-pad tapped within one frame was lost");
 }
 
+/// A stick flicked out and back between two updates (the launcher idles at ~30 updates
+/// per second, Phase 7) still moves one step.
+#[test]
+fn a_stick_flicked_within_one_frame_still_moves() {
+    let mut app = app();
+    let ds = dualsense(&mut app);
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickX, 0.9);
+    assert_eq!(input(&app).nav(), Some(CompassOctant::East), "flick lost");
+    assert_eq!(input(&app).device(PadId::Gamepad(ds)).unwrap().nav(), Some(CompassOctant::East));
+    app.update();
+    assert_eq!(input(&app).nav(), None, "one flick is one step");
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickY, -0.9);
+    assert_eq!(input(&app).nav(), Some(CompassOctant::South));
+    // A tiny wobble inside the deadzone is not a step.
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickX, 0.1);
+    assert_eq!(input(&app).nav(), None);
+}
+
+fn flick_in_one_frame(app: &mut App, pad: Entity, a: GamepadAxis, v: f32) {
+    use bevy::input::gamepad::{RawGamepadAxisChangedEvent, RawGamepadEvent};
+    for v in [v, 0.0] {
+        app.world_mut().write_message(RawGamepadEvent::Axis(RawGamepadAxisChangedEvent::new(pad, a, v)));
+    }
+    app.update();
+}
+
 fn suspend(app: &mut App, on: bool) {
     app.world_mut().resource_mut::<couch_core::InputSuspension>().set("game running", on);
 }
@@ -182,6 +208,8 @@ fn suspension_blanks_everything_including_the_menu_chord() {
     assert!(!i.device(PadId::Gamepad(ds)).unwrap().just_pressed(CouchAction::Pause));
     button(&mut app, ds, GamepadButton::Start, 0.0);
     tap_in_one_frame(&mut app, ds, GamepadButton::DPadRight);
+    assert_eq!(input(&app).nav(), None);
+    flick_in_one_frame(&mut app, ds, GamepadAxis::LeftStickX, 0.9);
     assert_eq!(input(&app).nav(), None);
     axis(&mut app, ds, GamepadAxis::LeftStickX, 1.0);
     assert_eq!(input(&app).move_stick, Vec2::ZERO);

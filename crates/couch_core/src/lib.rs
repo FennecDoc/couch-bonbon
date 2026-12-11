@@ -68,11 +68,25 @@ pub struct CouchAppConfig {
     pub save_namespace: String,
     /// Asset paths the game needs; preloaded at startup and verified by `--self-check`.
     pub required_assets: Vec<String>,
+    /// Ask for the power-saving GPU (the launcher, Phase 7). Games keep the default
+    /// (high performance), so a laptop's graphics card still runs games.
+    pub low_power_gpu: bool,
 }
 
 impl CouchAppConfig {
     pub fn new(title: impl Into<String>, save_namespace: impl Into<String>) -> Self {
-        Self { title: title.into(), save_namespace: save_namespace.into(), required_assets: Vec::new() }
+        Self {
+            title: title.into(),
+            save_namespace: save_namespace.into(),
+            required_assets: Vec::new(),
+            low_power_gpu: false,
+        }
+    }
+
+    /// Ask for the power-saving GPU on laptops with two (`WGPU_POWER_PREF` still wins).
+    pub fn with_low_power_gpu(mut self) -> Self {
+        self.low_power_gpu = true;
+        self
     }
 
     /// Declare the assets this game loads (paths relative to its `assets/` folder).
@@ -128,7 +142,18 @@ pub fn couch_app(config: CouchAppConfig) -> App {
         std::process::exit(self_check::run(&config, &boot));
     }
     let mut app = App::new();
-    app.add_plugins(couch_default_plugins(&config.title, &boot));
+    let mut plugins = couch_default_plugins(&config.title, &boot);
+    if config.low_power_gpu && std::env::var_os("WGPU_POWER_PREF").is_none() {
+        use bevy::render::{
+            RenderPlugin,
+            settings::{PowerPreference, WgpuSettings},
+        };
+        plugins = plugins.set(RenderPlugin {
+            render_creation: WgpuSettings { power_preference: PowerPreference::LowPower, ..default() }.into(),
+            ..default()
+        });
+    }
+    app.add_plugins(plugins);
     app.insert_resource(saves::SaveStore::new(&boot.session.save_dir))
         .insert_resource(assets::RequiredAssets(config.required_assets))
         .insert_resource(boot.package)

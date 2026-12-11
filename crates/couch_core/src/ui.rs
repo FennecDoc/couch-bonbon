@@ -215,13 +215,20 @@ fn navigate_and_activate(
     }
 }
 
+/// Set by an app that idles at a low update rate (the launcher's calm mode, Phase 7): the
+/// focus ring stops pulsing and holds its full colour, so nothing on screen changes and
+/// there is nothing to redraw.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UiCalm(pub bool);
+
 /// Animated focus ring: accent border with a gentle pulse and a scale pop.
 fn style_focus(
     focus: Res<InputFocus>,
     time: Res<Time<Real>>,
+    calm: Option<Res<UiCalm>>,
     mut q: Query<(Entity, &mut BorderColor, &mut UiTransform, Option<&mut BackgroundColor>), With<Focusable>>,
 ) {
-    let pulse = 0.75 + 0.25 * (time.elapsed_secs() * 4.0).sin();
+    let pulse = if calm.is_some_and(|c| c.0) { 1.0 } else { 0.75 + 0.25 * (time.elapsed_secs() * 4.0).sin() };
     let dt = time.delta_secs();
     for (entity, mut border, mut transform, bg) in &mut q {
         let focused = focus.get() == Some(entity);
@@ -231,7 +238,10 @@ fn style_focus(
             transform.scale = Vec2::splat(s);
         }
         let color = if focused { theme::ACCENT.with_alpha(pulse) } else { Color::NONE };
-        *border = BorderColor::all(color);
+        let want = BorderColor::all(color);
+        if *border != want {
+            *border = want;
+        }
         if let Some(mut bg) = bg {
             let want = if focused { theme::BG_ITEM_FOCUSED } else { theme::BG_ITEM };
             if bg.0 != want && (bg.0 == theme::BG_ITEM || bg.0 == theme::BG_ITEM_FOCUSED) {
