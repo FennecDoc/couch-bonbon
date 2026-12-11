@@ -76,6 +76,7 @@ The operational backbone of the ecosystem. It provides the shared algorithms and
 - Directional navigation engine (D-Pad/Left Analog) maintaining focus states through a strict 2D spatial graph.
 - High-visibility focus indicators (animated accent borders, scale-pops, and drop-shadow elevations).
 - Standardized button bindings: Bottom Face = Select/Confirm, Right Face = Back/Cancel, Start/Options = Global Pause Menu.
+  Exception: on a Switch Pro, A (right) confirms and B (bottom) goes back, as on a Switch (D-036).
 - Package Lifecycle & IPC Supervisor:
 - Manages the execution lifecycle of game binaries via std::process::Command / asynchronous process streams.
 - Passes a launch context (contract version, comfort file path, save dir, package dir) to the game via the `COUCH_LAUNCH` environment variable (JSON), defined in the Bevy-free `couch_contract` crate. *(→ D-005)*

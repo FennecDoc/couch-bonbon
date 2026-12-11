@@ -168,8 +168,12 @@ fn join_screen_redraws_only_on_change_and_never_at_full_size() {
     app.update();
 
     // First open: hidden until measured and scaled.
-    let (root, _, vis) = join_screen(&mut app).expect("join screen shown");
+    let (_, _, vis) = join_screen(&mut app).expect("join screen shown");
     assert_eq!(vis, Visibility::Hidden);
+    // A change before the first measurement (the Switch Pro joins) redraws it still hidden.
+    tap(&mut app, sp, GamepadButton::East);
+    let (_, _, vis) = join_screen(&mut app).unwrap();
+    assert_eq!(vis, Visibility::Hidden, "a redraw before the first fit must not show the panel at full size");
     // As fit-to-screen would do once measured (four columns are wider than 1080p).
     {
         let world = app.world_mut();
@@ -179,13 +183,16 @@ fn join_screen_redraws_only_on_change_and_never_at_full_size() {
         *v = Visibility::Inherited;
     }
 
-    // The Switch Pro hasn't joined: B (Back) and Left change nothing, so no redraw.
-    tap(&mut app, sp, GamepadButton::South);
-    tap(&mut app, sp, GamepadButton::DPadLeft);
+    // A second Switch Pro that hasn't joined: B (Back) and Left change nothing, so no redraw.
+    let other = switch_pro(&mut app);
+    let (root, ..) = join_screen(&mut app).unwrap();
+    tap(&mut app, other, GamepadButton::South);
+    tap(&mut app, other, GamepadButton::DPadLeft);
     let (same_root, ..) = join_screen(&mut app).unwrap();
     assert_eq!(same_root, root, "a press that changes nothing must not redraw the join screen");
 
-    // A (Confirm) joins: redrawn, already at the scale on screen and visible.
+    // A (Confirm) moves the joined Switch Pro to a side: redrawn, already at the scale on
+    // screen and visible.
     tap(&mut app, sp, GamepadButton::East);
     let (new_root, scale, vis) = join_screen(&mut app).unwrap();
     assert_ne!(new_root, root);

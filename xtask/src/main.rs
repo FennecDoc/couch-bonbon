@@ -221,7 +221,8 @@ Start
 
 Controllers
 -----------
-A DualSense works by USB cable or Bluetooth. A Switch Pro Controller may not work by
+A DualSense works by USB cable or Bluetooth. On a Switch Pro Controller, A confirms and
+B goes back, as on a Switch. A Switch Pro Controller may not work by
 USB cable on Windows (it needs a start-up signal that usually only Steam sends):
 connect it by Bluetooth instead - hold the small sync button on top until the lights
 run, then add it in Settings > Bluetooth & devices > Add device > Bluetooth.

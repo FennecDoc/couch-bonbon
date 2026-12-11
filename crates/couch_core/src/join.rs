@@ -459,7 +459,7 @@ fn rebuild_join_ui(
     mut commands: Commands,
     state: Option<Res<JoinState>>,
     roots: Query<Entity, With<JoinRoot>>,
-    panels: Query<&UiTransform, With<JoinPanel>>,
+    panels: Query<(&UiTransform, &Visibility), With<JoinPanel>>,
     fonts: Res<CouchFonts>,
 ) {
     let Some(state) = state.filter(|s| s.max > 1) else {
@@ -471,10 +471,11 @@ fn rebuild_join_ui(
     if !state.is_changed() && !roots.is_empty() {
         return;
     }
-    // The new panel starts at the scale of the one it replaces, so it is never drawn for a
-    // frame at full size (four players are wider than a 1080p screen). On first open it
-    // stays hidden until measured.
-    let previous_scale = panels.iter().next().map(|t| t.scale);
+    // The new panel starts at the scale (and visibility) of the one it replaces, so it is
+    // never drawn for a frame at full size (four players are wider than a 1080p screen). On
+    // first open, or while the panel it replaces is still waiting to be measured, it stays
+    // hidden until measured.
+    let previous = panels.iter().next().map(|(t, v)| (t.scale, *v));
     for r in &roots {
         commands.entity(r).despawn();
     }
@@ -548,8 +549,8 @@ fn rebuild_join_ui(
             },
             FitToScreen::default(),
             JoinPanel,
-            UiTransform { scale: previous_scale.unwrap_or(Vec2::ONE), ..default() },
-            if previous_scale.is_some() { Visibility::Inherited } else { Visibility::Hidden },
+            UiTransform { scale: previous.map_or(Vec2::ONE, |(scale, _)| scale), ..default() },
+            previous.map_or(Visibility::Hidden, |(_, visibility)| visibility),
             HideUntilFitted,
             Children::spawn((
                 Spawn(bold_text("Who's playing?", theme::FONT_TITLE, theme::TEXT, &fonts)),

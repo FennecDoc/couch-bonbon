@@ -12,13 +12,15 @@ Branch: `fix/pro-confirm-and-join-flicker`. From the owner's test of Phase 7 on 
   controller that hasn't joined). Firefly allows four players, so its join screen is wider than a 1080p screen and is
   scaled down to fit; a freshly drawn screen was shown for one frame at full size before it was measured and scaled.
   Bonbon Rover allows two players, its screen fits, so nothing showed there. Reproduced on a virtual screen with the
-  old build (one frame spilling off both sides, `docs/screenshots/phase-7-fixes/`).
+  old build (one frame spilling off both sides, `docs/screenshots/phase-7-fixes/`). The first open did the same.
 - **Missing card (inferred, not confirmed).** Only Confirm adds a card. Confirm was the bottom button (B on a Switch
   Pro, by D-008), so a player pressing A, as on a Switch, sent Back: no card, and a flicker each time. This should
   be fixed by A = Confirm; the laptop check below confirms it.
 - **The mapping direction.** On Windows, gilrs reads a Bluetooth Pro Controller as a raw controller through its
   bundled SDL mapping (`a:b0,b:b1`, vendor `057e`, product `2009`), which reports the bottom button (B) as South.
-  So today the bottom button confirms, and the fix swaps it. Not seen on hardware: the first laptop check.
+  So today the bottom button confirms, and the fix swaps it. Not seen on hardware: the first laptop check. If Windows
+  reports no vendor id, the name decides the family and the mapping may differ: the `gamepad connected: … vendor=…`
+  log line shows which.
 
 ## Changes
 - **A confirms on a Switch Pro.** `CouchAction::gamepad_button(family)` binds Confirm to the right face button (A)
@@ -30,8 +32,9 @@ Branch: `fix/pro-confirm-and-join-flicker`. From the owner's test of Phase 7 on 
 - **Detection is stricter.** By name, only "Nintendo", "Switch", "Joy-Con" or a bare "Pro Controller" (how Windows
   names a Switch Pro over Bluetooth) count as Switch layout; other brands' "… Pro Controller" pads stay generic, since
   a wrong guess now swaps their buttons. The vendor id (`057e`) still decides first.
-- **Join screen redraws only when something changes**, and a redrawn screen starts at the scale already on screen.
-  On first open it stays hidden until measured (`HideUntilFitted`), so it is never drawn at full size.
+- **Join screen redraws only when something changes**, and a redrawn screen starts at the scale (and visibility)
+  already on screen. On first open it stays hidden until measured (`HideUntilFitted`), so it is never drawn at full
+  size.
 - **Log line:** the first time a controller that hasn't joined presses something else than Confirm on the join screen,
   the log says so with its family. Makes the next laptop log decisive.
 - Not built: a visible "press A to join" hint on the join screen for such a controller (offered to the owner).
@@ -39,11 +42,12 @@ Branch: `fix/pro-confirm-and-join-flicker`. From the owner's test of Phase 7 on 
 ## Checks
 - Tests: the Switch Pro confirms with A and goes back with B; prompts name the bound button (also with another label
   style); only a bare "Pro Controller" name counts as Switch layout; a press that changes nothing keeps the same join
-  screen, a real change starts at the on-screen scale, first open is hidden. The join test fails on the old code (both
-  halves checked).
-- Frames: Firefly Meadow, four-player join, recorded at 30 fps on a 1920×1080 virtual screen. Old build: one-frame
-  jumps on each Left press by an unjoined Switch Pro (frame shows the screen at full size). New build: no frame-to-frame
-  jump at all, including opening the screen and the Switch Pro joining with A.
+  screen; a real change starts at the on-screen scale; first open is hidden, and a change before the first measurement
+  keeps it hidden. Each of the three join assertions was seen failing against the old behaviour.
+- Frames: Firefly Meadow, four-player join, recorded at 30 fps on a 1920×1080 virtual screen. Old build: one frame at
+  full size, spilling off both sides, when the screen opens and on each Left or B press by an unjoined Switch Pro. New
+  build: on opening, one frame of the darkened backdrop and then the scaled screen; after that no frame-to-frame jump at
+  all, including the Switch Pro joining with A (`docs/screenshots/phase-7-fixes/`).
 
 ## Laptop checks (owner)
 1. Pro Controller in the launcher: **A** plays a game and the prompt shows **A**; **B** goes back.

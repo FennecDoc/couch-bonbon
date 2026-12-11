@@ -32,6 +32,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 ## D-008 Controllers
 - v1 supports **DualSense** and **Switch Pro**. Joy-Cons deferred (a pair appears as two devices).
 - "Bottom face = Confirm, Right face = Back" is **positional**: on Switch the bottom button (labelled B) confirms. Glyphs show the label printed on the physical button.
+  (Superseded for the Switch Pro by D-036: A confirms.)
 
 ## D-009 Player assignment (2+ players)
 - Shared "Join" screen provided by `couch_core` (FIFA-style): each pad presses Confirm to join, then moves its icon left/right into a player slot; everyone confirms to start. The result is a `PlayerSlots` resource mapping slot → gamepad.
