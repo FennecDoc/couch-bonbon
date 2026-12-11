@@ -4,7 +4,7 @@ Branch: `phase-5/close-and-2d`. Not in the original spec's four phases: the owne
 the hardware test (D-024). Two items: (1) close a frozen game with the controller, replacing D-004's "use the keyboard";
 (2) a small original 2D game, because the spec promises 2D and 3D games and both current games are 3D.
 
-## Status (build done, awaiting owner approval)
+## Status (build done; owner approved the merge, D-030)
 | Exit criterion | Result | Evidence |
 |---|---|---|
 | Hold Select + Pause 3 s closes a game that stopped drawing; calm notice | Done (Linux and Windows CI) | `lifeline` unit tests (hold timer, stale heartbeat); `--check-launch` freeze case: exit 79 after about 4 s, notice "You closed Comfort Lab with the controller"; end to end on a virtual screen: Comfort Lab ran normally for 13 s with the hold simulated (ignored), Freeze test → closed 2.0 s later → notice, focus back at once; `closed-with-controller-notice.png` |
@@ -13,9 +13,10 @@ the hardware test (D-024). Two items: (1) close a frozen game with the controlle
 | Firefly Meadow: 2D game on `couch_core`, packaged, listed, in the release, self-checked | Done | 9 rule tests; bundle + `--check-launch` with three games; `cargo couch pack/check` for it in Windows CI; screenshots below |
 | Comfort filters on 2D, 175% text | Done | `firefly-night-dim-blue-light.png`, `firefly-ui-size-175.png`, `firefly-four-players-175.png` (the playfield's top edge moves down with the text size so lanterns stay below the HUD) |
 | Firefly Meadow: 4 players, reconnect, back to title | Done (simulated controllers) | `firefly-four-players.png`; `firefly-reconnect.png` (player 2 unplugs mid-round, continues on another controller; chip relabels); `firefly-back-to-title.png` (lanterns removed) |
-| Tests, clippy, fmt, Windows cross-check | Done | 149 tests (Linux and Windows CI); clippy clean for Linux and the Windows target |
-| Windows CI on the code commit | Done | run 48608645385 (commit 468d15a): both jobs green; freeze test closed with exit 79 after 4.1 s, from the bundle and from the unzipped release; 4 programs need only Windows system DLLs; release zip **112.4 MB** (was 85.0 MB; 334.7 MB unpacked); Firefly Meadow `.couch` 27.4 MB |
-| Real controllers closing a frozen game on Windows; background input to the launcher | **Not verified** | hardware test; the launcher now logs how many controller button changes reached it while a game ran |
+| Tests, clippy, fmt, Windows cross-check | Done | 151 tests (Linux and Windows CI); clippy clean for Linux and the Windows target |
+| Windows CI on the code commit | Done | run 48685066180 (commit 8b09344, after the review fixes; earlier run 48608645385 on 468d15a also green): both jobs green; `couch-files` artifact holds both `.couch` files; freeze test closed with exit 79 after 4.1 s, from the bundle and from the unzipped release; 4 programs need only Windows system DLLs; release zip **112.4 MB** (was 85.0 MB; 334.7 MB unpacked); Firefly Meadow `.couch` 27.4 MB |
+| Background-input counter works | Done (simulated controllers, Linux) | launcher → Comfort Lab → launcher-side taps while the game ran → log: "8 controller button change(s) reached the launcher in the background" → exit 79, focus back after 0.00 s |
+| Real controllers closing a frozen game on Windows; whether Windows delivers controller input to the launcher in the background | **Not verified** | hardware test; the launcher logs the count when a game ends |
 
 Screenshots: `docs/screenshots/phase-5/`.
 

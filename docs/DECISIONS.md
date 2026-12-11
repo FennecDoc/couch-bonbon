@@ -147,3 +147,10 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   - The launcher logs how many controller button changes reached it while a game was in front (diagnostics only).
   - Debug-only hooks: `COUCH_LIFELINE_SIMULATE`, `FIREFLY_ROUND_SECS`, `FIREFLY_PHOTO`. Test flag `--freeze-test[=hold]` in all builds, like `--crash-test`.
 - **Details:** `docs/plans/phase-5.md`, "Status" and "Deviations found while building".
+
+## D-030 — Phase 5 approved and merged (2026-12-11)
+- The owner asked to merge Phase 5 into main once CI passed. Windows and Linux CI were green on 8b09344 (run
+  48685066180), including the review fixes (lifeline foreground hand-back; Firefly Meadow reconnect, back-to-title
+  clean-up and HUD room at large text).
+- Still waiting for the hardware test (D-024): real controllers closing a frozen game on Windows, and whether the
+  launcher receives controller input in the background while a game runs.
