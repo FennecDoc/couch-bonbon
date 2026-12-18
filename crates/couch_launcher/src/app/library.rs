@@ -50,6 +50,7 @@ impl Plugin for LibraryPlugin {
                     rebuild_library,
                     remember_focus,
                     update_hero,
+                    update_confirm_hint,
                     scroll_rows,
                     on_back,
                     on_game_ended,
@@ -532,9 +533,10 @@ fn rebuild_library(
                 s.spawn(add_games_tile(library.entries.len(), tile_focus));
             });
             r.spawn((
+                LibraryHints,
                 Node { margin: UiRect { left: px(ROW_LEFT), top: px(22), bottom: px(34), ..default() }, ..default() },
                 children![hint_bar(&[
-                    (CouchAction::Confirm, "Play"),
+                    (CouchAction::Confirm, if tile_focus { "Open" } else { "Play" }),
                     (CouchAction::Pause, "Settings"),
                     (CouchAction::Back, "Quit")
                 ])],
@@ -602,6 +604,33 @@ fn remember_focus(
     for mut s in &mut strips {
         if s.row == card.row && s.index != card.position {
             s.index = card.position;
+        }
+    }
+}
+
+/// The library's button hints, so Confirm can read "Open" on the Add games tile.
+#[derive(Component)]
+struct LibraryHints;
+
+fn update_confirm_hint(
+    selected: Res<Selected>,
+    library: Res<Library>,
+    hints: Query<Entity, With<LibraryHints>>,
+    children: Query<&Children>,
+    mut texts: Query<&mut Text>,
+) {
+    if !selected.is_changed() && !library.is_changed() {
+        return;
+    }
+    let tile = selected.0.as_deref() == Some(ADD_GAMES_SELECTED) || library.entries.is_empty();
+    let (from, to) = if tile { ("Play", "Open") } else { ("Open", "Play") };
+    for root in &hints {
+        for e in children.iter_descendants(root) {
+            if let Ok(mut t) = texts.get_mut(e)
+                && t.0 == from
+            {
+                t.0 = to.into();
+            }
         }
     }
 }
