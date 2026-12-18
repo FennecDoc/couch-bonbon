@@ -58,6 +58,7 @@ impl Plugin for LibraryPlugin {
                     on_back,
                     on_game_ended,
                     show_notices,
+                    close_dialog_for_add_games,
                     show_dialog,
                     show_running_card,
                     block_menu,
@@ -958,6 +959,17 @@ fn on_game_ended(
     let roots = library.roots.clone();
     *library = Library::scan(roots);
     art.clear();
+}
+
+/// A dropped file (or a later double-click) opens Add games over any open dialog: close it.
+fn close_dialog_for_add_games(
+    mut opens: MessageReader<super::add_games::OpenAddGames>,
+    running: Res<Running>,
+    mut dialog: ResMut<DialogState>,
+) {
+    if opens.read().count() > 0 && running.0.is_none() && dialog.current.is_some() {
+        dialog.close();
+    }
 }
 
 fn show_notices(mut notices: MessageReader<LibraryNotice>, mut dialog: ResMut<DialogState>) {

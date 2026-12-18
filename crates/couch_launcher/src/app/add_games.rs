@@ -44,6 +44,7 @@ impl Plugin for AddGamesPlugin {
             .add_systems(
                 Update,
                 (
+                    dropped_files,
                     open_requests,
                     pump_replies,
                     handle_input,
@@ -190,6 +191,34 @@ struct FileArt(PathBuf);
 struct ProgressFill;
 #[derive(Component)]
 struct ProgressLabel;
+
+/// What a file or folder dropped on the window opens: a game file's confirmation, or the
+/// folder (a dropped folder, or the folder of any other dropped file).
+pub(crate) fn drop_request(path: &std::path::Path) -> OpenAddGames {
+    let is_game = path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case(couch_archive::EXTENSION));
+    if is_game {
+        OpenAddGames { file: Some(path.to_path_buf()), folder: None }
+    } else if path.is_dir() {
+        OpenAddGames { file: None, folder: Some(path.to_path_buf()) }
+    } else {
+        OpenAddGames { file: None, folder: path.parent().map(std::path::Path::to_path_buf) }
+    }
+}
+
+/// Drag and drop onto the launcher window. Several files at once: the last one wins.
+fn dropped_files(mut drops: MessageReader<FileDragAndDrop>, mut open: MessageWriter<OpenAddGames>) {
+    let last = drops
+        .read()
+        .filter_map(|d| match d {
+            FileDragAndDrop::DroppedFile { path_buf, .. } => Some(path_buf.clone()),
+            _ => None,
+        })
+        .last();
+    if let Some(path) = last {
+        info!("dropped {}", path.display());
+        open.write(drop_request(&path));
+    }
+}
 
 fn open_requests(
     mut requests: MessageReader<OpenAddGames>,
@@ -937,6 +966,18 @@ fn short_name(p: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dropped_game_file_opens_its_confirmation_and_anything_else_a_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("Game.COUCH");
+        let note = tmp.path().join("notes.txt");
+        std::fs::write(&game, b"x").unwrap();
+        std::fs::write(&note, b"x").unwrap();
+        assert_eq!(drop_request(&game), OpenAddGames { file: Some(game.clone()), folder: None });
+        assert_eq!(drop_request(&note), OpenAddGames { file: None, folder: Some(tmp.path().to_path_buf()) });
+        assert_eq!(drop_request(tmp.path()), OpenAddGames { file: None, folder: Some(tmp.path().to_path_buf()) });
+    }
 
     #[test]
     fn short_names() {
