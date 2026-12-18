@@ -22,30 +22,52 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 | `crates/couch_archive` | Bevy-free `.couch` (zip) reader and writer with the safety checks |
 | `crates/couch_pack` | Builds, assembles and checks game packages (used by `cargo couch` and `xtask`) |
 | `tools/cargo-couch` | `cargo couch pack / check / unpack` ([`docs/PACKAGING.md`](docs/PACKAGING.md)) |
-| `xtask` | `cargo xtask package / self-check / smoke / bundle / check-bundle / check-imports / release` — assemble and verify packages, the bundle and the release zip |
+| `xtask` | `cargo xtask package / self-check / smoke / bundle / check-bundle / check-imports / release / installer` — assemble and verify packages, the bundle, the release zip and the Windows installer |
+| `installer` | Phase 9 Windows installer: the Inno Setup script and its CI test (`test.ps1`) |
 
 ## Running on the Windows 10 TV laptop
 
-### Option A — download the CI build
+### Option A — the installer (recommended)
 1. On GitHub, open **Actions → CI**, pick the latest green run on the branch, and download
-   `couch-bonbon-windows-x64`: the launcher plus three games (Bonbon Rover, Comfort Lab, Firefly Meadow).
+   `couch-bonbon-setup-windows-x64`. Unzip it to get `couch-bonbon-setup-<version>-windows-x64.exe`.
+   It contains the launcher plus three games (Bonbon Rover, Comfort Lab, Firefly Meadow).
    Nothing else needs installing: no Visual C++ runtime, no Rust. The laptop needs a GPU with
    DirectX 12 or Vulkan.
-2. Unzip it anywhere (a USB stick is fine) and keep the folder together. Double-click
-   **`couch_launcher.exe`**. `README.txt` in the folder repeats these steps.
-   (The games are in `games\`; each can still be started on its own from its `bin\` folder.)
-   - **"Windows protected your PC"**: the programs aren't signed, so SmartScreen may warn the
-     first time. Click **More info → Run anyway**. Antivirus may scan them once, so the first
-     start can be slow.
-   - If the launcher can't start at all (for example no suitable GPU), it should show a Windows
-     message saying so and where its `panic.log` is (not yet seen on real hardware).
-3. Optional checks without the TV, in PowerShell inside the folder:
+2. Double-click the setup file. It installs for you only, **without an admin password**, into
+   `%LOCALAPPDATA%\Programs\Couch Bonbon\`. A desktop shortcut is offered (off by default).
+   At the end, "Start Couch Bonbon now" is ticked.
+   - **"Windows protected your PC"**: the installer and programs aren't signed, so SmartScreen
+     warns. Click **More info → Run anyway**. Antivirus may scan them once, so the first start
+     can be slow.
+3. Afterwards: **Couch Bonbon** is in the Start menu and in Settings → Apps → Installed apps, and
+   `.couch` files open with it (unless you turned that off in its Settings). Explorer may keep
+   showing an old generic icon on `.couch` files until it refreshes (sign out and in again).
+4. **Updating:** run a newer setup file. Settings, saves and installed games are kept. If Couch
+   Bonbon is running, the installer offers to close it. An older setup file over a newer install
+   says so and stops.
+5. **Uninstalling:** from Installed apps. Close Couch Bonbon first. It asks whether to also remove
+   your saves, settings and installed games; the default is **No**, which keeps them for a later
+   install (or a portable copy). A silent uninstall (`unins000.exe /VERYSILENT` in the install folder) keeps them unless
+   given `/REMOVEDATA`.
+6. If the launcher can't start at all (for example no suitable GPU), it should show a Windows
+   message saying so and where its `panic.log` is (not yet seen on real hardware).
+
+### Option B — the portable zip
+For a USB stick, or to try it without installing.
+1. From the same CI run, download `couch-bonbon-windows-x64`. Unzip it anywhere and keep the
+   folder together. Double-click **`couch_launcher.exe`**. `README.txt` in the folder repeats
+   these steps. (The games are in `games\`; each can still be started on its own from its `bin\`
+   folder.) SmartScreen may warn as above.
+2. It uses the same settings, saves and installed games as an installed copy (in
+   `%APPDATA%\couch_bonbon\`), unless `COUCH_BONBON_HOME` is set. Whichever copy you started
+   last opens `.couch` files on double-click.
+3. Optional checks without the TV, in PowerShell inside the folder (or the install folder):
    - `.\couch_launcher.exe --self-check > check.txt` lists the games it found;
    - `.\couch_launcher.exe --check-launch > check.txt` starts each game the way the launcher
      does (in check mode, no window) and reports whether it started correctly.
    (The release launcher has no console window, so redirect its output to a file to read it.)
 
-### Option B — build from source
+### Option C — build from source
 1. Install Rust from <https://rustup.rs> (accept the default MSVC toolchain; it installs the Visual Studio C++ Build Tools if missing).
 2. In PowerShell:
    ```powershell
@@ -55,9 +77,10 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
    .\dist\couch_bonbon\couch_launcher.exe
    ```
    The first build takes 10–20 minutes (Bevy is large); later builds are quick.
+   `cargo xtask installer` builds the setup file too (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
-### Option C — offline git bundle
-If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-bonbon`, then build as in Option B.
+### Option D — offline git bundle
+If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-bonbon`, then build as in Option C.
 
 ### Using it
 - Opens borderless fullscreen on the **primary** display. Set the TV as the main display in Windows (Settings → System → Display → "Make this my main display"), or use `--windowed` for a desktop window.
@@ -152,6 +175,7 @@ cargo run -p couch_launcher -- --windowed   # scans target/debug/games (empty) a
 cargo xtask bundle --debug                  # dist/couch_bonbon: launcher + games/ (use this to try the launcher)
 cargo xtask check-bundle dist/couch_bonbon  # launcher --self-check and --check-launch, clean data home and minimal PATH
 cargo xtask release                         # release bundle, DLL import check, dist/couch-bonbon-<version>-<os>-x64.zip
+cargo xtask installer                       # Windows: dist/couch-bonbon-setup-<version>-windows-x64.exe (Inno Setup 6; test: installer/test.ps1)
 cargo couch pack -p comfort_lab             # dist/<id>-<version>-<platform>.couch (install: cargo install --path tools/cargo-couch)
 cargo xtask package bonbon_rover            # assemble dist/packages/bonbon_rover
 cargo xtask self-check dist/packages/bonbon_rover

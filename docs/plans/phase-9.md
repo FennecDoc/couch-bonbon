@@ -38,6 +38,35 @@ What exists already, and is reused unchanged:
 
 **Recommendation: Inno Setup 6**, installed in Windows CI at a fixed version.
 
+## Status (A–D built)
+| Item | Result | Evidence |
+|---|---|---|
+| A. Icon | Done | You picked B, the sofa with a sweet; below 32 px a simpler drawing keeps it readable (`docs/screenshots/phase-9/icon-sizes.png`: every size at real pixels, light and dark). Embedded in `couch_launcher.exe` by `build.rs` (checked in CI: the installed exe carries an icon); set on the window through `WINIT_WINDOWS` (test: the icon decodes to square RGBA; the headless launcher logs no icon warning). `.couch` files point at it (CI: `DefaultIcon`). |
+| A. Launcher flags | Done | `--register-filetype` and `--unregister-filetype`, both before the single-launcher lock, no window. Test: the uninstaller recognises only its own command (the same path in other letter case counts; a portable copy elsewhere does not); the Windows registry test also removes only its own registration. On Linux both say "only registered on Windows". |
+| B. Installer script | Done | `installer/couch_bonbon.iss`. Built and tested in Windows CI on the first run (below). |
+| C. `cargo xtask installer` and CI | Done | Windows CI builds `couch-bonbon-setup-0.1.0-windows-x64.exe` (69 MB) and a 99.0.0 copy for the update test, and uploads the first as `couch-bonbon-setup-windows-x64`. On Linux the command says it is Windows-only. |
+| C. CI install test | Done, 8 steps, every check passed | `installer/test.ps1`: (1) silent install: icons on the setup and the exe, installed-apps entry (name, version, icon, publisher), Start menu shortcut and its target, no desktop shortcut, `.couch` keys; (2) `check-bundle` on the installed folder: the three games found and really launched; (3) markers in every data folder, double-click off; (4) **the windowed launcher started on the runner, and the update to 99.0.0 closed it**; markers kept, the dropped game gone, double-click stays off; (5) downgrade refused, nothing changed; (6) uninstall refused while the exe is held open; (7) uninstall keeps every data folder and a portable copy's registration; (8) `/REMOVEDATA` removes both data folders and nothing next to them. |
+| D. Docs | Done | README: the installer is Option A, the zip Option B ("portable"); `README.txt` in the zip and the install folder describes both; this status; digest. |
+
+### Deviations
+- **Test step 9 (spike):** the windowed launcher does start on the CI runner, so "an update closes a running
+  launcher" is checked in CI (silent, `/CLOSEAPPLICATIONS`). The prompt itself, in a normal install, stays on the
+  laptop list.
+- **Inno Setup version in CI:** the runner image already has Inno Setup 6, so CI uses it; the pinned 6.4.3 from
+  Chocolatey (checksum checked by Chocolatey) is only the fallback. The runner's version isn't pinned, only printed
+  (`ISCC.exe` itself reports 0.0.0.0, so CI reads Inno's own installed-apps entry).
+- **`README.txt`** is the same file in the zip and in the install folder, so it describes both ways rather than
+  calling itself "portable".
+- A check "no data folder exists right after install" was dropped: the runner's earlier steps (the launcher checks)
+  may already have made one, so it said nothing about the installer.
+- Windows still isn't told to refresh file icons after registering (carried over from Phase 8); README says to sign
+  out and in if `.couch` files keep the generic icon.
+- The version is still 0.1.0 for every build, so installing a newer CI build over an older one of the same version
+  is a "repair" (as planned; no release process this phase).
+- Not verifiable here or in CI (the laptop list): the installer's pages and finish-page start, the "close it first"
+  prompt, the uninstall question, the icon actually showing in the taskbar, Start menu, Installed apps and Explorer,
+  and SmartScreen.
+
 ## Exit criteria
 On a Windows laptop with no previous Couch Bonbon. Each item says how it is checked: **[CI]** automatically in Windows
 CI, **[laptop]** only by you, because it needs a person, a real desktop or a visual check.

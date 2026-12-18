@@ -222,6 +222,12 @@ fn readme_txt(exe: &str) -> String {
         "Couch Bonbon
 ============
 
+Couch Bonbon comes two ways, and both use the same settings, saves and installed games:
+- installed, with couch-bonbon-setup-<version>-windows-x64.exe: Start menu, Installed
+  apps, and updates that keep your saves. Uninstall it from Settings > Apps.
+- portable, from the zip: nothing to install, it runs from its folder (a USB stick is
+  fine). To remove it, delete the folder.
+
 Start
 -----
 1. Keep this folder together (the launcher and the games folder belong side by side).

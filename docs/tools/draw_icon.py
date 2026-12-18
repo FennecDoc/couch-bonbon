@@ -110,8 +110,36 @@ def write_ico(path):
     imgs[-1].save(path, format="ICO", sizes=[(sz, sz) for sz in ICO_SIZES], append_images=imgs[:-1])
 
 
+def sheet(ico_path, out):
+    """Every size stored in the .ico, at its real pixel size, on a light and a dark strip."""
+    from PIL import ImageFont
+    ico = Image.open(ico_path)
+    sizes = sorted(ico.info["sizes"])
+    font = ImageFont.truetype("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", 13)
+    pad, label = 18, 22
+    w = pad + sum(s[0] + pad for s in sizes)
+    row = 256 + 2 * pad + label
+    img = Image.new("RGB", (w, 2 * row), "white")
+    d = ImageDraw.Draw(img)
+    for r, (bg, ink) in enumerate([((243, 243, 243), (60, 60, 60)), ((32, 32, 32), (220, 220, 220))]):
+        y0 = r * row
+        d.rectangle([0, y0, w, y0 + row], fill=bg)
+        x = pad
+        for s in sizes:
+            ico.size = s
+            frame = ico.copy().convert("RGBA")
+            y = y0 + pad + 256 - s[1]
+            img.paste(frame, (x, y), frame)
+            d.text((x, y0 + pad + 256 + 6), f"{s[0]}", fill=ink, font=font)
+            x += s[0] + pad
+    img.save(out)
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "--chosen":
+    if sys.argv[1] == "--sheet":
+        # python3 docs/tools/draw_icon.py --sheet <ico> <png>: every size at real pixels, light and dark
+        sheet(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "--chosen":
         # python3 docs/tools/draw_icon.py --chosen <dir>: couch_bonbon.ico and couch_bonbon.png (256 px)
         out = sys.argv[2]
         write_ico(f"{out}/couch_bonbon.ico")
