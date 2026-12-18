@@ -2,3 +2,4 @@ target/
 *.corrupt
 *.bundle
 dist/
+__pycache__/
