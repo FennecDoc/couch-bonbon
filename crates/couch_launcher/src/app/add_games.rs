@@ -229,11 +229,13 @@ fn open_requests(
     mut requests: MessageReader<OpenAddGames>,
     mut add: ResMut<AddGames>,
     running: Res<Running>,
+    paused: Res<CouchPaused>,
     library: Res<Library>,
     data: Res<LauncherData>,
 ) {
     let Some(req) = requests.read().last().cloned() else { return };
-    if running.0.is_some() || !add.can_open() {
+    // Not over Settings (a drop there is ignored; the inbox waits for it to close).
+    if running.0.is_some() || paused.0 || !add.can_open() {
         return;
     }
     let roots = library.roots.clone();
@@ -971,6 +973,46 @@ fn short_name(p: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::testkit;
+
+    fn screen(w: &World) -> Screen {
+        w.resource::<AddGames>().screen.clone()
+    }
+
+    #[test]
+    fn a_file_from_outside_opens_its_confirmation_and_installs_on_confirm() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut app = testkit::app(tmp.path());
+        app.add_systems(Update, (open_requests, pump_replies, run_copy).chain()).add_observer(on_activate);
+        let file = testkit::couch_file(&tmp.path().join("Downloads/star.couch"), "org.test.star", "1.0.0", "Star");
+
+        // Not over Settings.
+        app.world_mut().resource_mut::<CouchPaused>().0 = true;
+        app.world_mut().write_message(OpenAddGames { file: Some(file.clone()), folder: None });
+        app.update();
+        app.update();
+        assert_eq!(screen(app.world()), Screen::Closed);
+        app.world_mut().resource_mut::<CouchPaused>().0 = false;
+
+        app.world_mut().write_message(OpenAddGames { file: Some(file.clone()), folder: None });
+        testkit::update_until(&mut app, "the confirmation", |w| screen(w) == Screen::Confirm);
+        let c = app.world().resource::<AddGames>().candidate.clone().unwrap();
+        assert_eq!((c.id.as_deref(), c.can_install()), (Some("org.test.star"), true));
+        assert!(matches!(c.verdict, Ok(install::Offer::New)), "{:?}", c.verdict);
+        let installed = app.world().resource::<LauncherData>().paths.packages_dir().join("org.test.star-1.0.0.couch");
+        assert!(!installed.exists(), "nothing installs before Confirm");
+
+        let button = app.world_mut().spawn(RowKey::Button(Button::Install)).id();
+        app.world_mut().trigger(Activate { entity: button });
+        testkit::update_until(&mut app, "the install", |w| matches!(screen(w), Screen::Done { .. }));
+        assert!(installed.is_file());
+        assert!(file.is_file(), "the original is kept");
+        assert_eq!(app.world().resource::<Selected>().0.as_deref(), Some("org.test.star"), "the new card is focused");
+        let data = app.world().resource::<LauncherData>();
+        assert_eq!(data.state.recent_folders, [tmp.path().join("Downloads")]);
+        assert!(app.world().resource::<Library>().find("org.test.star").is_some());
+        assert_eq!(app.world().resource::<AddGames>().pending.len(), 1, "waits to settle once unpacked");
+    }
 
     #[test]
     fn a_dropped_game_file_opens_its_confirmation_and_anything_else_a_folder() {

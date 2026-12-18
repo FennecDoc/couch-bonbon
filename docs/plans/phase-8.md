@@ -23,11 +23,11 @@ Most of the new work is screens.
 | Item | Result | Evidence |
 |---|---|---|
 | A. Install step | Done | 13 tests in `install.rs`: every status in the table; copy, re-check of the copy and rename; the source untouched; a source that changes after checking and a cancelled copy leave nothing behind (running out of space takes the same clean-up path, not tested separately); Reinstall really unpacks again; Update keeps the old version until the new one is Ready and for good if unpacking fails; the file just installed is never deleted; leftovers cleaned at start. Each safety rule was broken on purpose once and a test failed. |
-| B. Add games (folder browser) | Done | `browse.rs` tests (Places order, recent folders, hidden entries, 500-entry limit, unreadable folder, stale replies dropped); end to end on the virtual screen: tile → Places → Downloads (covers and every status) → confirm → copy → Done, the new card focused; an update unpacks 1.2, then 1.0 is deleted. Screenshots at 100% and 175%. |
-| C. Game options and Remove | Done | `<Alt>` on a card → Game options → confirm → removed: files, unpacked copy and index entry gone, "Recently played" updated, saves kept (end to end and tests); bundled and folder games say why they can't be removed; Remove waits while copying or unpacking. |
+| B. Add games (folder browser) | Done | `browse.rs` tests (Places order, recent folders, hidden entries, 500-entry limit, unreadable folder, stale replies dropped); end to end on the virtual screen: tile → Places → Downloads (covers and every status) → confirm → copy → Done, the new card focused; an update unpacks 1.2, then 1.0 is deleted. Copying with progress (a 600 MB file), cancel part way (nothing left behind) and a file cut short after confirming (Failed, nothing left behind) run end to end. Headless state test: a file from outside reaches its confirmation, nothing is copied before Confirm, then it installs, the original is kept, the new card is focused and its folder remembered; opening is refused while Settings is open. Screenshots at 100% and 175%. |
+| C. Game options and Remove | Done | `<Alt>` on a card → Game options → confirm → removed: files, unpacked copy and index entry gone, "Recently played" updated, saves kept (end to end and tests); bundled and folder games say why they can't be removed; Remove waits while copying or unpacking. Headless state test on a played game (files gone, Recently played and `launcher.toml` updated, saves kept, the notice). A damaged file can be removed; removing nothing is reported as a failure (test). |
 | D. Drag and drop | Done | test of what a dropped file or folder opens; the drop sends the same request as E, checked end to end there (a drop itself can't be made on the virtual screen). |
-| E. Double-click | Done | lock and inbox tests; a real second launcher process with `--install` hands its file over and exits (Linux and Windows CI); end to end: the running launcher opened that file's confirmation; registry entries tested on Windows CI under a test key (register, moved launcher, unregister, another app's `.couch` left alone). |
-| Found end to end and fixed | Done | an installed update was never unpacked while the older working copy hid it in the library (`scan_with_pending`, with a test). |
+| E. Double-click | Done | lock and inbox tests; a real second launcher process with `--install` hands its file over and exits (Linux and Windows CI); end to end: the running launcher opened that file's confirmation, also over the open quit dialog (Confirm then installed, it didn't quit); polling waits while Settings is open (test); old requests are dropped at start; registry entries tested on Windows CI under a test key (register, moved launcher, unregister, another app's `.couch` left alone). |
+| Found end to end and fixed | Done | an installed update was never unpacked while the older working copy hid it in the library (`scan_with_pending`, with a test). From the advisor's review of the result: Remove reported success for a damaged file it couldn't match; a request left from an earlier run would open on the next start; a drop over Settings opened Add games under it; closing a dialog could take the focus scope from Add games. All fixed. |
 
 ### Deviations
 - The folder list draws every row (at most 500) and scrolls the focused row into view (`ScrollIntoView` in
@@ -39,6 +39,10 @@ Most of the new work is screens.
   label wraps to two lines.
 - Windows isn't told to refresh file icons after registering (that needs an API call outside `winreg`); Explorer
   shows the icon after its next refresh. Opening works at once.
+- The file type's icon is the launcher program's first icon, but the launcher has no icon of its own yet, so Explorer
+  shows a generic one.
+- A file that changes after checking is refused only if the copy is no longer the same valid game (another id or
+  version, or damaged). Extra bytes after a zip's end leave it the same game, so it installs.
 - Not verifiable here: Explorer double-click itself, bringing the window forward, the taskbar flash, and real USB
   sticks (tested with folders).
 

@@ -18,6 +18,8 @@ pub mod calm;
 pub mod controller_hint;
 pub mod handover;
 pub mod library;
+#[cfg(test)]
+pub(crate) mod testkit;
 
 /// The games found on disk.
 #[derive(Resource, Debug)]
@@ -112,6 +114,13 @@ pub fn run() -> AppExit {
             None
         }
     };
+    // Requests left from an earlier run (sent while a game ran, then the launcher was quit)
+    // are old news: only this start's own file is opened.
+    if lock.is_some() {
+        for stale in crate::handoff::take(&paths.data_dir) {
+            eprintln!("dropping an old request to open {}", stale.display());
+        }
+    }
     if let Some(file) = &install
         && let Err(e) = crate::handoff::send(&paths.data_dir, file)
     {
@@ -311,5 +320,47 @@ fn update_system_lines(display: Res<DisplayInfo>, library: Res<Library>, mut con
     }
     if config.system_lines != lines {
         config.system_lines = lines;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::time::TimeUpdateStrategy;
+
+    #[derive(Resource, Default)]
+    struct Opened(Vec<add_games::OpenAddGames>);
+
+    fn collect(mut r: MessageReader<add_games::OpenAddGames>, mut out: ResMut<Opened>) {
+        out.0.extend(r.read().cloned());
+    }
+
+    #[test]
+    fn a_handed_over_file_opens_once_settings_is_closed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut app = testkit::app(tmp.path());
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(300)))
+            .init_resource::<InboxTimer>()
+            .init_resource::<Opened>()
+            .add_systems(Update, (poll_inbox, collect).chain());
+        let data_dir = app.world().resource::<LauncherData>().paths.data_dir.clone();
+        let file = tmp.path().join("Downloads").join("game.couch");
+        crate::handoff::send(&data_dir, &file).unwrap();
+
+        app.world_mut().resource_mut::<CouchPaused>().0 = true;
+        for _ in 0..6 {
+            app.update();
+        }
+        assert!(app.world().resource::<Opened>().0.is_empty(), "waits while Settings is open");
+        app.world_mut().resource_mut::<CouchPaused>().0 = false;
+        for _ in 0..6 {
+            app.update();
+        }
+        assert_eq!(
+            app.world().resource::<Opened>().0,
+            [add_games::OpenAddGames { file: Some(file), folder: None }],
+            "opened once, as a confirmation only"
+        );
+        assert!(crate::handoff::take(&data_dir).is_empty());
     }
 }

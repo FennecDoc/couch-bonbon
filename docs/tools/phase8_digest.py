@@ -114,8 +114,13 @@ left = bullets([
     "Each safety rule was broken on purpose once, and a test failed each time.",
     "End to end: install from Downloads → the card appears and is focused; an update unpacks, then the old version is "
     "deleted; remove → files and unpacked copy gone, Recently played updated.",
-    "A second launcher started with a file hands it to the running one, which opens the confirmation.",
-    "Found this way and fixed: an installed update was never unpacked while the older version was still shown.",
+    "A second launcher started with a file hands it to the running one, which opens the confirmation (also over an "
+    "open dialog). A 600 MB copy shows its progress; cancelling part way or a file cut short leaves nothing behind.",
+    "Headless tests drive the screens' logic: a file reaching its confirmation and installing only on Confirm, "
+    "removing a played game, the hand-over waiting while Settings is open.",
+    "Found this way and fixed: an installed update was never unpacked while the older version was still shown. "
+    "Found in review and fixed: removing a damaged file, an old hand-over request opening on the next start, a drop "
+    "over Settings.",
     "Windows CI writes and removes the file-type entries under a test key, and checks the hand-over with two "
     "real launcher processes.",
 ], sbullet)

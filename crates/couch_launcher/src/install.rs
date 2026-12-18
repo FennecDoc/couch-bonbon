@@ -276,7 +276,7 @@ pub enum InstallError {
     Cancelled,
     #[error("{0}")]
     NotInstallable(String),
-    #[error("the game file changed while it was being copied ({0}); copy it again")]
+    #[error("the game file changed while it was being copied: {0}")]
     Changed(String),
     #[error("not enough space on this computer (needs {needed})")]
     NoSpace { needed: String },
@@ -436,9 +436,20 @@ pub fn removable(entry: &GameEntry, roots: &ScanRoots) -> Result<(), String> {
 }
 
 /// Remove every installed file of a game from the packages folder, with their unpacked
-/// copies. Saves are kept. Returns the files removed. Call only while the unpack worker is idle.
-pub fn remove(id: &str, packages_dir: &Path, unpacked: &Path) -> io::Result<Vec<PathBuf>> {
-    remove_files_of(id, None, packages_dir, unpacked)
+/// copies, and the card's own file (`archive`: a damaged file has no readable id). Saves are
+/// kept. Returns the files removed. Call only while the unpack worker is idle.
+pub fn remove(id: &str, archive: Option<&Path>, packages_dir: &Path, unpacked: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut removed = Vec::new();
+    if let Some(a) = archive.filter(|a| a.parent() == Some(packages_dir) && a.is_file()) {
+        fs::remove_file(a)?;
+        removed.push(a.to_path_buf());
+    }
+    removed.extend(remove_files_of(id, None, packages_dir, unpacked)?);
+    unpack::forget(unpacked, |e| removed.contains(&e.archive))?;
+    if removed.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "its game file wasn't in the games folder any more"));
+    }
+    Ok(removed)
 }
 
 fn remove_files_of(id: &str, keep: Option<&Path>, packages_dir: &Path, unpacked: &Path) -> io::Result<Vec<PathBuf>> {
@@ -773,7 +784,7 @@ save_namespace = "deep_space"
         let shown = env.shown();
         assert_eq!(removable(&shown, &env.roots), Ok(()));
         let dir = shown.dir.clone();
-        let removed = remove(ID, &env.packages(), &env.unpacked()).unwrap();
+        let removed = remove(ID, shown.archive.as_deref(), &env.packages(), &env.unpacked()).unwrap();
         assert_eq!(removed.len(), 2, "the hand-copied older file too");
         // Cleaned up without the unpack worker running.
         assert!(!dir.exists());
@@ -781,6 +792,23 @@ save_namespace = "deep_space"
         assert!(registry::scan(&env.roots).iter().all(|e| e.id != ID));
         assert!(registry::scan(&env.roots).iter().any(|e| e.id == "org.test.other" && e.is_ready()));
         assert!(saves.join("slot1.toml").is_file(), "saves kept");
+    }
+
+    #[test]
+    fn a_damaged_file_can_be_removed_and_removing_nothing_fails() {
+        let env = Env::new();
+        fs::create_dir_all(env.packages()).unwrap();
+        let broken = env.packages().join("half-downloaded.couch");
+        fs::write(&broken, b"not a zip").unwrap();
+        env.unpack_all();
+        let all = registry::scan(&env.roots);
+        let entry = all.iter().find(|e| e.archive.as_deref() == Some(broken.as_path())).unwrap();
+        assert!(!entry.is_ready());
+        assert_eq!(removable(entry, &env.roots), Ok(()));
+        let removed = remove(&entry.id, entry.archive.as_deref(), &env.packages(), &env.unpacked()).unwrap();
+        assert_eq!(removed, std::slice::from_ref(&broken));
+        assert!(!broken.exists());
+        assert!(remove(&entry.id, entry.archive.as_deref(), &env.packages(), &env.unpacked()).is_err());
     }
 
     #[test]

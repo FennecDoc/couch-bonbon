@@ -818,7 +818,9 @@ fn remove_game(
     mut art: ResMut<ArtCache>,
 ) {
     let Some(RemoveGame(id)) = requests.read().last().cloned() else { return };
-    let title = library.find(&id).map(|i| library.entries[i].title.clone()).unwrap_or_else(|| id.clone());
+    let shown = library.find(&id).map(|i| &library.entries[i]);
+    let title = shown.map_or_else(|| id.clone(), |e| e.title.clone());
+    let archive = shown.and_then(|e| e.archive.clone());
     if worker.busy() || add.copying() {
         dialog.open(Dialog::Notice {
             title: format!("{title} wasn't removed"),
@@ -826,7 +828,7 @@ fn remove_game(
         });
         return;
     }
-    match crate::install::remove(&id, &data.paths.packages_dir(), &data.paths.unpacked_dir()) {
+    match crate::install::remove(&id, archive.as_deref(), &data.paths.packages_dir(), &data.paths.unpacked_dir()) {
         Ok(files) => {
             info!("removed {id}: {} file(s)", files.len());
             add.forget_pending(&id);
@@ -1001,7 +1003,10 @@ fn show_dialog(
     dialog.dirty = false;
     if let Some(e) = dialog.shown.take() {
         commands.entity(e).despawn();
-        scope.0 = None;
+        // Only if still the dialog's: Add games may have taken the focus scope meanwhile.
+        if scope.0 == Some(e) {
+            scope.0 = None;
+        }
     }
     let Some(d) = dialog.current.clone() else { return };
     let (title, body, buttons): (String, String, Vec<(DialogButton, &str)>) = match d {
@@ -1029,9 +1034,7 @@ fn show_dialog(
                 "Game options".into(),
                 vec![(DialogButton::AskRemove(id), "Remove from library"), (DialogButton::Stay, "Cancel")],
             ),
-            Some(reason) => {
-                (title, format!("{reason}\nIt can't be removed from here."), vec![(DialogButton::Ok, "OK")])
-            }
+            Some(reason) => (title, reason, vec![(DialogButton::Ok, "OK")]),
         },
         Dialog::ConfirmRemove { id, title } => (
             format!("Remove {title}?"),
@@ -1148,6 +1151,48 @@ fn block_menu(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::testkit;
+
+    #[test]
+    fn removing_a_played_game_deletes_it_keeps_saves_and_leaves_recently_played() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut app = testkit::app(tmp.path());
+        app.add_message::<RemoveGame>().init_resource::<DialogState>().add_systems(Update, remove_game);
+        let (packages, unpacked, saves) = {
+            let d = app.world().resource::<LauncherData>();
+            (d.paths.packages_dir(), d.paths.unpacked_dir(), d.paths.save_dir("test"))
+        };
+        let file = testkit::couch_file(&packages.join("org.test.star-1.0.0.couch"), "org.test.star", "1.0.0", "Star");
+        testkit::couch_file(&packages.join("org.test.other-1.0.0.couch"), "org.test.other", "1.0.0", "Other");
+        let roots = app.world().resource::<Library>().roots.clone();
+        crate::unpack::process(&roots, &unpacked, &couch_archive::Limits::default());
+        *app.world_mut().resource_mut::<Library>() = Library::scan(roots);
+        assert!(app.world().resource::<Library>().entries.iter().all(|e| e.is_ready()));
+        std::fs::create_dir_all(&saves).unwrap();
+        std::fs::write(saves.join("slot.toml"), "x").unwrap();
+        {
+            let mut d = app.world_mut().resource_mut::<LauncherData>();
+            d.state.played("org.test.other", 1);
+            d.state.played("org.test.star", 2);
+        }
+
+        app.world_mut().write_message(RemoveGame("org.test.star".into()));
+        app.update();
+        assert!(!file.exists());
+        let library = app.world().resource::<Library>();
+        assert!(library.find("org.test.star").is_none());
+        assert!(library.find("org.test.other").is_some());
+        let data = app.world().resource::<LauncherData>();
+        let recent: Vec<&str> = data.state.recent.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(recent, ["org.test.other"]);
+        assert!(saves.join("slot.toml").is_file(), "saves kept");
+        assert_eq!(
+            app.world().resource::<DialogState>().current,
+            Some(Dialog::Notice { title: "Star was removed".into(), body: "Your saves are kept.".into() })
+        );
+        let saved = crate::state::LauncherState::load(&data.state_path).0;
+        assert_eq!(saved.recent.len(), 1, "written to launcher.toml");
+    }
 
     #[test]
     fn badges_from_manifest() {
