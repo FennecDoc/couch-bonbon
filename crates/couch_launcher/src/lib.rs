@@ -8,6 +8,8 @@ pub mod app;
 pub mod browse;
 pub mod checks;
 pub mod crash;
+pub mod filetype;
+pub mod handoff;
 pub mod install;
 pub mod registry;
 pub mod state;

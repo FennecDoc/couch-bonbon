@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub const STATE_FILE: &str = "launcher.toml";
 pub const RECENT_MAX: usize = 5;
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct LauncherState {
     /// Most recent first.
@@ -16,6 +16,14 @@ pub struct LauncherState {
     pub last_focused: Option<String>,
     /// Folders games were installed from, most recent first (Phase 8, "Add games").
     pub recent_folders: Vec<std::path::PathBuf>,
+    /// Double-clicking a `.couch` file opens it here (Windows; Phase 8). On by default.
+    pub open_couch_files: bool,
+}
+
+impl Default for LauncherState {
+    fn default() -> Self {
+        Self { recent: Vec::new(), last_focused: None, recent_folders: Vec::new(), open_couch_files: true }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -125,6 +133,7 @@ mod tests {
         let (old, warning) = LauncherState::load(&path);
         assert!(warning.is_none());
         assert!(old.recent_folders.is_empty());
+        assert!(old.open_couch_files, "double-click is on unless turned off");
         assert_eq!(old.recent.len(), 1);
         let mut s = old;
         s.recent_folders.push(std::path::PathBuf::from("/media/usb/games"));

@@ -132,6 +132,11 @@ impl AddGames {
         self.copy.as_ref().is_some_and(|c| c.result.is_some())
     }
 
+    /// A new request can open the screen now (not while copying).
+    pub(crate) fn can_open(&self) -> bool {
+        !self.copying() && self.screen != Screen::Copying
+    }
+
     /// A removed game no longer waits to settle.
     pub(crate) fn forget_pending(&mut self, id: &str) {
         self.pending.retain(|p| p.id != id);
@@ -228,7 +233,7 @@ fn open_requests(
     data: Res<LauncherData>,
 ) {
     let Some(req) = requests.read().last().cloned() else { return };
-    if running.0.is_some() || add.copying() || matches!(add.screen, Screen::Copying) {
+    if running.0.is_some() || !add.can_open() {
         return;
     }
     let roots = library.roots.clone();

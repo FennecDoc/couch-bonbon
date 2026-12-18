@@ -86,19 +86,62 @@ pub fn run() -> AppExit {
     if args.iter().any(|a| a == "--check-launch") {
         std::process::exit(checks::check_launch());
     }
+    // One launcher at a time (Phase 8): a second one hands its file to the first and exits.
+    let paths = launcher_paths();
+    let install = crate::handoff::install_arg(&args);
+    let lock = match crate::handoff::claim(&paths.data_dir) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => match install {
+            Some(file) => match crate::handoff::send(&paths.data_dir, &file) {
+                Ok(_) => {
+                    eprintln!("Couch Bonbon is already running; asked it to open {}", file.display());
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    eprintln!("Couch Bonbon is already running, but {} couldn't be passed to it: {e}", file.display());
+                    std::process::exit(1);
+                }
+            },
+            None => {
+                eprintln!("Couch Bonbon is already running");
+                std::process::exit(0);
+            }
+        },
+        Err(e) => {
+            eprintln!("could not take the launcher lock ({e}); carrying on");
+            None
+        }
+    };
+    if let Some(file) = &install
+        && let Err(e) = crate::handoff::send(&paths.data_dir, file)
+    {
+        eprintln!("could not queue {}: {e}", file.display());
+    }
     let mut app = couch_app(CouchAppConfig::new("Couch Bonbon", checks::LAUNCHER_NAMESPACE).with_low_power_gpu());
+    app.insert_resource(Instance(lock));
     app.add_plugins(LauncherPlugin);
     app.run()
 }
+
+fn launcher_paths() -> CouchPaths {
+    CouchPaths::discover().unwrap_or_else(|e| {
+        warn!("{e}; using ./couch_bonbon_data");
+        CouchPaths::portable(&PathBuf::from("couch_bonbon_data"))
+    })
+}
+
+/// The launcher lock, held until the launcher exits (`None` if it couldn't be taken).
+#[derive(Resource)]
+pub struct Instance(#[allow(dead_code)] Option<crate::handoff::InstanceLock>);
+
+/// The Settings row for double-clicking `.couch` files.
+pub const OPEN_COUCH_FILES: &str = "open_couch_files";
 
 pub struct LauncherPlugin;
 
 impl Plugin for LauncherPlugin {
     fn build(&self, app: &mut App) {
-        let paths = CouchPaths::discover().unwrap_or_else(|e| {
-            warn!("{e}; using ./couch_bonbon_data");
-            CouchPaths::portable(&PathBuf::from("couch_bonbon_data"))
-        });
+        let paths = launcher_paths();
         let exe = std::env::current_exe().ok();
         let roots = ScanRoots::discover(exe.as_deref(), Some(paths.packages_dir()), Some(paths.unpacked_dir()));
         crate::install::clean_leftovers(&paths.packages_dir());
@@ -107,7 +150,16 @@ impl Plugin for LauncherPlugin {
         if let Some(w) = warning {
             warn!("{w}");
         }
-        app.insert_resource(MenuConfig::launcher())
+        let mut menu = MenuConfig::launcher();
+        if crate::filetype::OFFERED {
+            menu.app_toggles.push(AppToggle {
+                id: OPEN_COUCH_FILES,
+                label: "Open .couch files with Couch Bonbon".into(),
+                on: state.open_couch_files,
+            });
+        }
+        crate::filetype::sync(state.open_couch_files, exe.as_deref());
+        app.insert_resource(menu)
             .insert_resource(couch_core::graphics::LauncherGraphics)
             .insert_resource(Library::scan(roots))
             .insert_resource(LauncherData { paths, state, state_path })
@@ -124,7 +176,52 @@ impl Plugin for LauncherPlugin {
                 commands.spawn((Camera2d, Msaa::Off, couch_core::graphics::KeepMsaa));
             })
             .init_resource::<UnpackWorker>()
-            .add_systems(Update, (update_system_lines, unpack_in_background));
+            .init_resource::<InboxTimer>()
+            .add_systems(Update, (update_system_lines, unpack_in_background, poll_inbox, on_app_toggle));
+    }
+}
+
+/// How often the inbox is looked at (a double-clicked file passed on by a second launcher).
+#[derive(Resource)]
+struct InboxTimer(Timer);
+
+impl Default for InboxTimer {
+    fn default() -> Self {
+        Self(Timer::from_seconds(0.5, TimerMode::Repeating))
+    }
+}
+
+/// Open the newest waiting file's install confirmation. Waits while a game runs, a copy is
+/// under way or Settings is open; brings the window forward (best effort).
+fn poll_inbox(
+    time: Res<Time>,
+    mut timer: ResMut<InboxTimer>,
+    running: Res<handover::Running>,
+    paused: Res<CouchPaused>,
+    add: Res<add_games::AddGames>,
+    data: Res<LauncherData>,
+    mut open: MessageWriter<add_games::OpenAddGames>,
+    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+) {
+    if !timer.0.tick(time.delta()).just_finished() || running.0.is_some() || paused.0 || !add.can_open() {
+        return;
+    }
+    let Some(file) = crate::handoff::take(&data.paths.data_dir).pop() else { return };
+    info!("asked to open {}", file.display());
+    open.write(add_games::OpenAddGames { file: Some(file), folder: None });
+    for mut w in &mut windows {
+        w.set_minimized(false);
+        w.focused = true;
+    }
+}
+
+fn on_app_toggle(mut changed: MessageReader<AppToggleChanged>, mut data: ResMut<LauncherData>) {
+    for c in changed.read() {
+        if c.id == OPEN_COUCH_FILES {
+            data.state.open_couch_files = c.on;
+            data.save();
+            crate::filetype::sync(c.on, std::env::current_exe().ok().as_deref());
+        }
     }
 }
 

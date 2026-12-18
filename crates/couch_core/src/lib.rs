@@ -41,7 +41,7 @@ pub mod ui;
 
 pub use couch_contract;
 pub use input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, InputSuspension, PadId, PadState};
-pub use menu::{CouchPaused, MenuBlocked, MenuConfig, MenuQuitRequested};
+pub use menu::{AppToggle, AppToggleChanged, CouchPaused, MenuBlocked, MenuConfig, MenuQuitRequested};
 pub use package::PackageContext;
 pub use saves::SaveStore;
 pub use settings::{Comfort, CouchSession, ReloadComfort};
@@ -51,7 +51,7 @@ pub mod prelude {
     pub use crate::glyphs::ButtonGlyph;
     pub use crate::input::{ControllerFamily, CouchAction, CouchInput, GameplayGate, InputSuspension, PadId, PadState};
     pub use crate::join::{JoinOutcome, JoinRequest, PlayerSlots, ReconnectNeeded, player_color};
-    pub use crate::menu::{CouchPaused, MenuBlocked, MenuConfig, MenuQuitRequested};
+    pub use crate::menu::{AppToggle, AppToggleChanged, CouchPaused, MenuBlocked, MenuConfig, MenuQuitRequested};
     pub use crate::package::PackageContext;
     pub use crate::saves::{Loaded, SaveStore};
     pub use crate::settings::{Comfort, CouchSession, ReloadComfort};

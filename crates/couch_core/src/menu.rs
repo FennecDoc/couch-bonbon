@@ -38,6 +38,24 @@ pub struct MenuConfig {
     /// Offer "Crash test (closes the game)" and "Freeze test (stops the game)": only for
     /// test games (Comfort Lab).
     pub crash_test: bool,
+    /// On/Off rows the app adds under "Controls & accessibility" (the launcher's
+    /// "Open .couch files with Couch Bonbon"). Changing one sends [`AppToggleChanged`].
+    pub app_toggles: Vec<AppToggle>,
+}
+
+/// An app's own On/Off setting in the settings menu. The app stores it; the menu shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppToggle {
+    pub id: &'static str,
+    pub label: String,
+    pub on: bool,
+}
+
+/// An [`AppToggle`] was switched in the menu.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppToggleChanged {
+    pub id: &'static str,
+    pub on: bool,
 }
 
 impl Default for MenuConfig {
@@ -49,6 +67,7 @@ impl Default for MenuConfig {
             quit_exits: true,
             system_lines: Vec::new(),
             crash_test: false,
+            app_toggles: Vec::new(),
         }
     }
 }
@@ -62,6 +81,7 @@ impl MenuConfig {
             quit_exits: false,
             system_lines: Vec::new(),
             crash_test: false,
+            app_toggles: Vec::new(),
         }
     }
 }
@@ -285,6 +305,17 @@ struct SettingRow(SettingKey);
 #[derive(Component, Clone, Copy)]
 struct SettingValue(SettingKey);
 
+/// Index into [`MenuConfig::app_toggles`].
+#[derive(Component, Clone, Copy)]
+struct AppToggleRow(usize);
+
+#[derive(Component, Clone, Copy)]
+struct AppToggleValue(usize);
+
+fn on_off(on: bool) -> &'static str {
+    if on { "On" } else { "Off" }
+}
+
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum MenuButton {
     Resume,
@@ -302,8 +333,12 @@ impl Plugin for MenuPlugin {
             .init_resource::<MenuBlocked>()
             .init_resource::<MenuConfig>()
             .add_message::<MenuQuitRequested>()
+            .add_message::<AppToggleChanged>()
             .add_systems(PreUpdate, toggle_menu.after(crate::CouchSystems::Input).before(crate::ui::UiNavSystems))
-            .add_systems(Update, (refresh_values, update_stick_view, log_pause_menu, log_window_focus))
+            .add_systems(
+                Update,
+                (refresh_values, refresh_app_toggles, update_stick_view, log_pause_menu, log_window_focus),
+            )
             .add_observer(on_adjust)
             .add_observer(on_activate);
     }
@@ -372,19 +407,44 @@ fn setting_row(key: SettingKey, settings: &ComfortSettings, first: bool) -> impl
     )
 }
 
+fn app_toggle_row(index: usize, toggle: &AppToggle) -> impl Bundle {
+    (
+        Focusable,
+        Adjustable,
+        AppToggleRow(index),
+        FocusOrder(0),
+        Node { justify_content: JustifyContent::SpaceBetween, width: percent(100), ..item_node() },
+        BackgroundColor(theme::BG_ITEM),
+        children![
+            text(toggle.label.clone(), theme::FONT_BODY, theme::TEXT),
+            (
+                Node { align_items: AlignItems::Center, column_gap: px(14), ..default() },
+                children![
+                    text("\u{2039}", theme::FONT_BODY, theme::TEXT_DIM),
+                    (AppToggleValue(index), text(on_off(toggle.on), theme::FONT_BODY, theme::ACCENT)),
+                    text("\u{203A}", theme::FONT_BODY, theme::TEXT_DIM),
+                ]
+            ),
+        ],
+    )
+}
+
 fn column(
     title: &'static str,
     keys: &[SettingKey],
     settings: &ComfortSettings,
     first: bool,
+    toggles: &[AppToggle],
     fonts: &CouchFonts,
 ) -> impl Bundle {
     let rows: Vec<_> = keys.iter().enumerate().map(|(i, k)| setting_row(*k, settings, first && i == 0)).collect();
+    let extra: Vec<_> = toggles.iter().enumerate().map(|(i, t)| app_toggle_row(i, t)).collect();
     (
         Node { flex_direction: FlexDirection::Column, row_gap: px(12), flex_basis: px(0), flex_grow: 1.0, ..default() },
         Children::spawn((
             Spawn(bold_text(title, theme::FONT_BODY, theme::TEXT_DIM, fonts)),
             SpawnIter(rows.into_iter()),
+            SpawnIter(extra.into_iter()),
         )),
     )
 }
@@ -450,8 +510,15 @@ fn spawn_menu(
                     (
                         Node { column_gap: px(40), width: percent(100), ..default() },
                         children![
-                            column("Display & eye comfort", &SettingKey::DISPLAY, settings, true, fonts),
-                            column("Controls & accessibility", &SettingKey::OTHER, settings, false, fonts),
+                            column("Display & eye comfort", &SettingKey::DISPLAY, settings, true, &[], fonts),
+                            column(
+                                "Controls & accessibility",
+                                &SettingKey::OTHER,
+                                settings,
+                                false,
+                                &config.app_toggles,
+                                fonts
+                            ),
                         ]
                     ),
                     (
@@ -573,9 +640,38 @@ fn update_stick_view(
     }
 }
 
-fn on_adjust(ev: On<Adjust>, rows: Query<&SettingRow>, mut comfort: ResMut<Comfort>) {
+fn on_adjust(
+    ev: On<Adjust>,
+    rows: Query<&SettingRow>,
+    toggles: Query<&AppToggleRow>,
+    mut comfort: ResMut<Comfort>,
+    mut config: ResMut<MenuConfig>,
+    mut changed: MessageWriter<AppToggleChanged>,
+) {
     if let Ok(row) = rows.get(ev.entity) {
         row.0.adjust(&mut comfort.settings, ev.delta);
+    } else if let Ok(row) = toggles.get(ev.entity) {
+        flip(&mut config, row.0, &mut changed);
+    }
+}
+
+fn flip(config: &mut MenuConfig, index: usize, changed: &mut MessageWriter<AppToggleChanged>) {
+    if let Some(t) = config.app_toggles.get_mut(index) {
+        t.on = !t.on;
+        changed.write(AppToggleChanged { id: t.id, on: t.on });
+    }
+}
+
+fn refresh_app_toggles(config: Res<MenuConfig>, mut values: Query<(&AppToggleValue, &mut Text)>) {
+    if !config.is_changed() {
+        return;
+    }
+    for (value, mut text) in &mut values {
+        if let Some(t) = config.app_toggles.get(value.0)
+            && text.0 != on_off(t.on)
+        {
+            text.0 = on_off(t.on).into();
+        }
     }
 }
 
@@ -587,10 +683,16 @@ fn on_activate(
     mut paused: ResMut<CouchPaused>,
     mut exit: MessageWriter<AppExit>,
     mut quit_requested: MessageWriter<MenuQuitRequested>,
-    config: Res<MenuConfig>,
+    mut config: ResMut<MenuConfig>,
+    toggles: Query<&AppToggleRow>,
+    mut changed: MessageWriter<AppToggleChanged>,
 ) {
     if let Ok(row) = rows.get(ev.entity) {
         row.0.adjust(&mut comfort.settings, 1);
+        return;
+    }
+    if let Ok(row) = toggles.get(ev.entity) {
+        flip(&mut config, row.0, &mut changed);
         return;
     }
     match buttons.get(ev.entity) {
