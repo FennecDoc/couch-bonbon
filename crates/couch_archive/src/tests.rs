@@ -252,3 +252,19 @@ fn zip_dir_puts_everything_under_one_folder() {
     assert_eq!(names, vec!["couch_bonbon/games/g/f.txt", "couch_bonbon/launcher"]);
     assert_eq!(zip.by_index(1).unwrap().unix_mode().unwrap() & 0o111, 0o111);
 }
+
+#[test]
+fn reads_one_file_for_a_preview() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = raw_zip(tmp.path(), &with(&[("metadata/icon.png", b"PNGDATA")]));
+    assert_eq!(read_file(&path, "metadata/icon.png", 1024, &Limits::default()).unwrap(), b"PNGDATA");
+    assert_eq!(read_file(&path, "metadata\\icon.png", 1024, &Limits::default()).unwrap(), b"PNGDATA");
+    assert!(matches!(read_file(&path, "metadata/icon.png", 3, &Limits::default()), Err(ArchiveError::TooLarge(_))));
+    assert!(matches!(
+        read_file(&path, "metadata/missing.png", 1024, &Limits::default()),
+        Err(ArchiveError::Package(_))
+    ));
+    // Hostile archives are refused before anything is read.
+    let bad = raw_zip(tmp.path(), &with(&[("../evil.png", b"x")]));
+    assert!(matches!(read_file(&bad, "../evil.png", 1024, &Limits::default()), Err(ArchiveError::Unsafe(_))));
+}

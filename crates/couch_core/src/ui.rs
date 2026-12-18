@@ -117,7 +117,7 @@ impl Plugin for UiKitPlugin {
                     .in_set(UiNavSystems)
                     .after(crate::CouchSystems::Input),
             )
-            .add_systems(Update, (style_focus, fit_to_screen));
+            .add_systems(Update, (style_focus, fit_to_screen, keep_focus_in_view));
     }
 }
 
@@ -212,6 +212,61 @@ fn navigate_and_activate(
     {
         commands.trigger(Activate { entity });
         input.consume(CouchAction::Confirm);
+    }
+}
+
+/// A vertical list that scrolls to keep the focused row in view (Phase 8: the launcher's
+/// folder browser). Put it on a node with `overflow: Overflow::scroll_y()` and a limited
+/// height; its focusable rows can be any depth inside it.
+#[derive(Component, Clone, Copy, Debug, Default)]
+#[require(ScrollPosition)]
+pub struct ScrollIntoView;
+
+/// Space kept above and below the focused row, in layout pixels.
+const SCROLL_MARGIN: f32 = 24.0;
+
+/// New scroll offset (layout pixels) that brings a row into view, scrolling as little as
+/// possible. `row_top`/`row_bottom` are relative to the list's visible top, in layout pixels.
+pub fn scroll_to_show(scroll: f32, row_top: f32, row_bottom: f32, view_height: f32) -> f32 {
+    if row_top < SCROLL_MARGIN {
+        (scroll + row_top - SCROLL_MARGIN).max(0.0)
+    } else if row_bottom > view_height - SCROLL_MARGIN {
+        scroll + row_bottom - (view_height - SCROLL_MARGIN)
+    } else {
+        scroll
+    }
+}
+
+fn keep_focus_in_view(
+    focus: Res<InputFocus>,
+    parents: Query<&ChildOf>,
+    nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+    mut lists: Query<(&mut ScrollPosition, &ComputedNode, &UiGlobalTransform), With<ScrollIntoView>>,
+) {
+    let Some(focused) = focus.get() else { return };
+    let Ok((row, row_t)) = nodes.get(focused) else { return };
+    let mut current = focused;
+    let list = loop {
+        let Ok(parent) = parents.get(current) else { return };
+        current = parent.get();
+        if lists.contains(current) {
+            break current;
+        }
+    };
+    let Ok((mut scroll, view, view_t)) = lists.get_mut(list) else { return };
+    if view.size.y <= 0.0 || row.size.y <= 0.0 {
+        return;
+    }
+    // Screen pixels include any scaling above (FitToScreen); convert to layout pixels.
+    let (scale, _, view_center) = view_t.to_scale_angle_translation();
+    let to_layout = view.inverse_scale_factor / scale.y.max(1e-3);
+    let row_center = row_t.to_scale_angle_translation().2;
+    let view_h = view.size.y * view.inverse_scale_factor;
+    let row_h = row.size.y * row.inverse_scale_factor;
+    let top = (row_center.y - view_center.y) * to_layout + view_h / 2.0 - row_h / 2.0;
+    let want = scroll_to_show(scroll.y, top, top + row_h, view_h);
+    if (want - scroll.y).abs() > 0.5 {
+        scroll.y = want;
     }
 }
 
@@ -380,6 +435,17 @@ pub fn hint_bar(hints: &[(CouchAction, &str)]) -> impl Bundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrolling_shows_the_row_and_moves_as_little_as_possible() {
+        // Visible already: no change.
+        assert_eq!(scroll_to_show(100.0, 200.0, 272.0, 600.0), 100.0);
+        // Below the bottom: scroll down just enough (plus the margin).
+        assert_eq!(scroll_to_show(0.0, 560.0, 632.0, 600.0), 632.0 - 576.0);
+        // Above the top: scroll up, never past the start.
+        assert_eq!(scroll_to_show(300.0, -72.0, 0.0, 600.0), 300.0 - 96.0);
+        assert_eq!(scroll_to_show(10.0, -72.0, 0.0, 600.0), 0.0);
+    }
 
     #[test]
     fn fit_scale_only_shrinks() {

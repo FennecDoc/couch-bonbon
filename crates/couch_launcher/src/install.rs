@@ -81,6 +81,8 @@ pub struct Candidate {
     pub version: Option<Version>,
     pub summary: Option<Summary>,
     pub verdict: Result<Offer, Blocked>,
+    /// Cover art copied out of the file for the screen ([`crate::browse`]), if any.
+    pub preview: Option<PathBuf>,
 }
 
 impl Candidate {
@@ -156,6 +158,7 @@ pub fn assess_with(
         version: None,
         summary: None,
         verdict: Ok(Offer::New),
+        preview: None,
     };
     let summary = match couch_archive::inspect(path, limits) {
         Ok(s) => s,

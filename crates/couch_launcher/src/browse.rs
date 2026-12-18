@@ -356,7 +356,8 @@ pub fn spawn_listing_with(
         if !files.is_empty() {
             let all = registry::scan_all(&roots);
             for f in files {
-                let candidate = install::assess_with(&f, &roots, &all, &CONTRACT_VERSION, &Limits::default());
+                let mut candidate = install::assess_with(&f, &roots, &all, &CONTRACT_VERSION, &Limits::default());
+                candidate.preview = extract_preview(&candidate, &roots);
                 // The screen has gone: stop reading.
                 if tx.send(Reply::Details { request, candidate: Box::new(candidate) }).is_err() {
                     return;
@@ -365,6 +366,34 @@ pub fn spawn_listing_with(
         }
         let _ = tx.send(Reply::DetailsDone { request });
     });
+}
+
+/// Largest cover image copied out for a preview.
+const PREVIEW_MAX: u64 = 8 << 20;
+
+/// Copy a file's icon (or hero) out of the archive into `<cache>/previews/`, so the screen
+/// can show it without unpacking the game.
+pub fn extract_preview(c: &Candidate, roots: &ScanRoots) -> Option<PathBuf> {
+    let summary = c.summary.as_ref()?;
+    let media = &summary.manifest.media;
+    let name = media.icon.as_deref().or(media.hero.as_deref())?.replace('\\', "/");
+    if summary.missing_media.contains(&name) {
+        return None;
+    }
+    let ext = Path::new(&name).extension()?.to_string_lossy().to_ascii_lowercase();
+    let dir = roots.unpacked.as_ref()?.parent()?.join("previews");
+    let id = c.id.as_deref()?;
+    let version = c.version.as_ref()?;
+    let out = dir.join(format!("{id}-{version}.{ext}"));
+    if out.is_file() {
+        return Some(out);
+    }
+    let bytes = couch_archive::read_file(&c.path, &name, PREVIEW_MAX, &Limits::default()).ok()?;
+    fs::create_dir_all(&dir).ok()?;
+    let tmp = dir.join(format!(".{id}-{version}.{ext}.tmp"));
+    fs::write(&tmp, bytes).ok()?;
+    fs::rename(&tmp, &out).ok()?;
+    Some(out)
 }
 
 /// Put `folder` first in the recent list (no duplicates, at most [`RECENT_FOLDERS_MAX`]).
@@ -502,6 +531,30 @@ mod tests {
         assert_eq!(recent[0].path, usb);
         assert!(recent[0].label.starts_with("usb games  ("));
         assert!(b.places.iter().any(|p| p.kind == PlaceKind::Drive));
+    }
+
+    #[test]
+    fn previews_are_copied_out_of_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        fs::create_dir_all(src.join("bin")).unwrap();
+        fs::create_dir_all(src.join("metadata")).unwrap();
+        fs::write(
+            src.join("manifest.toml"),
+            "[package]\nid = \"org.test.art\"\nversion = \"1.0.0\"\nname = \"Art\"\nruntime_version_req = \"^0.1\"\n\n[entrypoint]\nwindows = \"bin/g.exe\"\nlinux = \"bin/g\"\n\n[media]\nicon = \"metadata/icon.png\"\n\n[capabilities]\nplayers = { min = 1, max = 1 }\nsave_namespace = \"art\"\n",
+        )
+        .unwrap();
+        fs::write(src.join("bin/g.exe"), b"MZ").unwrap();
+        fs::write(src.join("bin/g"), b"ELF").unwrap();
+        fs::write(src.join("metadata/icon.png"), b"ICON").unwrap();
+        let file = tmp.path().join("dl").join("art.couch");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        couch_archive::pack_dir(&src, &file).unwrap();
+        let roots = ScanRoots { bundled: None, user: None, unpacked: Some(tmp.path().join("cache").join("unpacked")) };
+        let c = install::assess(&file, &roots, &Limits::default());
+        let preview = extract_preview(&c, &roots).expect("preview");
+        assert_eq!(preview, tmp.path().join("cache/previews/org.test.art-1.0.0.png"));
+        assert_eq!(fs::read(&preview).unwrap(), b"ICON");
     }
 
     #[test]

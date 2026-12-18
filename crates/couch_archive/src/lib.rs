@@ -212,6 +212,31 @@ pub fn inspect(path: &Path, limits: &Limits) -> Result<Summary, ArchiveError> {
     summarise(manifest, &entries)
 }
 
+/// Read one file from an archive into memory (cover art for a preview), at most `max`
+/// bytes. The whole archive is checked first, as for [`inspect`].
+pub fn read_file(path: &Path, name: &str, max: u64, limits: &Limits) -> Result<Vec<u8>, ArchiveError> {
+    let mut zip = open(path)?;
+    let entries = scan_entries(&mut zip, limits)?;
+    let wanted = name.replace('\\', "/");
+    let entry = entries
+        .iter()
+        .find(|e| !e.is_dir && e.name == wanted)
+        .ok_or_else(|| ArchiveError::Package(format!("`{wanted}` is not in the package")))?;
+    if entry.size > max {
+        return Err(ArchiveError::TooLarge(format!("`{wanted}` is larger than {} KB", max / 1024)));
+    }
+    let mut buf = Vec::with_capacity(entry.size as usize);
+    zip.by_index(entry.index)
+        .map_err(|e| ArchiveError::Damaged(e.to_string()))?
+        .take(entry.size + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| ArchiveError::Damaged(format!("`{wanted}`: {e}")))?;
+    if buf.len() as u64 != entry.size {
+        return Err(ArchiveError::Damaged(format!("`{wanted}` is not the size it declares")));
+    }
+    Ok(buf)
+}
+
 /// Unpack `archive` into `dest` (which is replaced if it exists). Everything is checked
 /// first; files go to a temporary sibling folder that is renamed to `dest` at the end,
 /// so `dest` is either complete or absent.
