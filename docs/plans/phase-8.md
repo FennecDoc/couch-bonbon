@@ -1,5 +1,8 @@
 # Phase 8 Plan — Installing Games from the Launcher
 
+**Approved by the owner on 18 December 2026, with double-click (E), and with the player choosing where to look
+(a folder browser) instead of an automatic search (D-038).**
+
 Branch: `phase-8/install-from-launcher`. Comes from the owner (December 2026): today a `.couch` file is "installed" by
 copying it into the packages folder by hand. The owner wants **installing from the launcher itself**, so it feels like
 a finished product.
@@ -61,19 +64,25 @@ Most of the new work is screens.
   - **Every button named on screen comes from the glyph system** (`glyph_face`, Phase 7 fixes), so it reads A on a
     Switch Pro, Cross on a DualSense and so on. This plan writes `<Confirm>`, `<Back>`, `<Alt>` (left face button)
     and `<Extra>` (top face button) instead of letters.
-  - **Looks in** (on a background thread; results appear location by location; top level of each folder only, at
-    most 500 files listed per folder):
-    - Downloads and Desktop (`directories::UserDirs`).
-    - Every other drive's top folder, plus a `Couch Bonbon` folder there if present (Windows: drive letters D–Z that
-      exist; Linux: `/media/<user>/*`, `/run/media/<user>/*`). Shown as "Drive E:" / the mount name. **Not** the
-      packages folder itself, `games/`, or the unpack cache.
+  - **The player chooses where to look** (owner's choice at approval), with a controller-driven folder browser:
+    - **Places** (first page): **Recent folders** (the last 5 folders a game was installed from, remembered in
+      `launcher.toml`), **Downloads**, **Desktop** (`directories::UserDirs`), and **each drive** (Windows: drive
+      letters that exist, shown as "Drive E:"; Linux: `/`, home, `/media/<user>/*`, `/run/media/<user>/*`).
+    - **Inside a folder:** its subfolders first, then the `.couch` files in it (any letter case), alphabetical.
+      `<Confirm>` opens a folder or picks a file; `<Back>` goes up one level, and from Places back to the library.
+      The current path is shown at the top. Hidden and system folders are left out; at most 500 entries per folder
+      are listed ("and 120 more", with a note to use a smaller folder).
+    - **Nothing is searched automatically.** A folder is read only when the player opens it, on a background thread
+      ("Opening Drive Z:…", `<Back>` leaves without waiting), so a slow network drive never blocks the screen.
+    - The packages folder, `games/` and the unpack cache can be browsed but their files are marked "Already in your
+      library" (not offered).
+    - A folder with no `.couch` files and no subfolders says "No game files here".
   - **Each file shows** cover art (read from inside the archive, `metadata/` hero or icon, decoded on the background
     thread; placeholder initials when missing), name, version, size, where it is, and its status from A.
   - **`<Confirm>` on a file:** a confirmation with the status line and size, then a progress bar, then "Installed
     Deep Space TV" and back to the library with the new card focused. **`<Back>`** cancels at any point (during the
     copy: "Cancel install?").
-  - **Empty:** "No game files found. Put a .couch file in Downloads, on the Desktop or on a USB stick, then press
-    `<Extra>` to look again." **`<Extra>`** looks again at any time.
+  - **`<Extra>`** reads the open folder again (for a USB stick plugged in after opening it).
   - Works with keyboard backup like every other screen (Phase 6).
 
 - **C. Remove a game.**
@@ -115,8 +124,10 @@ Most of the new work is screens.
     back); the file just installed is never deleted; the source file is untouched (size, time and hash compared); a
     truncated source and a cancelled copy leave no files behind; a folder package with the same id is untouched;
     leftover temporary files are cleaned at start.
-  - Finder: top level only, `.couch` in any letter case, the 500-file limit, the packages folder and cache skipped, an
-    unreadable folder skipped without stopping the others.
+  - Folder browser (no Bevy): Places list (recent folders first, missing ones dropped, at most 5); a folder lists
+    subfolders then `.couch` files in any letter case; hidden folders left out; the 500-entry limit; up one level
+    stops at Places; an unreadable folder shows a message instead of failing; files in the packages folder are
+    marked "Already in your library".
   - Remove: deletes every same-id archive in the packages folder, **and its index entries and unpacked folders**
     (checked without the unpack worker running); refuses bundled and folder packages; "Recently played" updated;
     saves untouched.
@@ -139,8 +150,8 @@ Most of the new work is screens.
 Not verifiable here: Windows Explorer double-click, the taskbar flash, and real USB sticks (tested with folders).
 
 ## Defaults the owner can veto
-1. **Where it looks:** Downloads, Desktop, the top of every other drive (and a `Couch Bonbon` folder there).
-   No browsing into other folders.
+1. **Where it looks: the player chooses** (owner's change at approval). A folder browser starting from Recent
+   folders, Downloads, Desktop and the drives. Nothing is searched automatically.
 2. **No downgrades:** an older version than the installed one is shown but not offered. Remove first to go back.
 3. **Saves are always kept** on Remove. Deleting saves is not offered this phase.
 4. **The original file is left where it was** (not moved or deleted after installing).
@@ -152,9 +163,9 @@ Not verifiable here: Windows Explorer double-click, the taskbar flash, and real 
 - **Screens:** the Add games screen is a full-screen layer like the library, using the existing focus ring,
   `FitToScreen` and hint bar. The game options menu and confirmations reuse the existing `Dialog` (`library.rs:134`),
   with new variants.
-- **Calm mode (Phase 7):** progress updates and search results count as visible changes, so the launcher redraws at
+- **Calm mode (Phase 7):** progress updates and folder listings count as visible changes, so the launcher redraws at
   full rate only while something moves.
-- **Background work:** one worker thread for searching (sends results per location) and one for copying (shared
+- **Background work:** one worker thread for reading a folder (the open folder's listing and each file's details) and one for copying (shared
   progress counters, cancel flag), the same pattern as the unpack worker. The unpack worker is started after an
   install as it is today.
 - **Why copy, not move:** a file on a USB stick or in Downloads stays the player's. Copying also means a pulled-out
@@ -163,8 +174,11 @@ Not verifiable here: Windows Explorer double-click, the taskbar flash, and real 
   Bevy's image loader on the background thread.
 
 ## Risks
-- **Searching a slow or disconnected network drive** can take a long time. It runs on the background thread, other
-  locations still appear, and the screen says "Still looking on Drive Z:…".
+- **Opening a slow or disconnected network drive** can take a long time. It is read on the background thread, the
+  screen says "Opening Drive Z:…", and `<Back>` leaves at once (the late result is ignored).
+- **Reading details of many files:** each `.couch` in an open folder is inspected for its name, version and status.
+  Files are listed by name at once and their details fill in as they are read, so a folder of large files stays
+  usable.
 - **Large games on slow USB sticks:** a 2 GB copy can take minutes. Progress, cancel, and the re-check after copying
   keep it safe.
 - **Antivirus scanning the new file** may slow the copy or the first unpack. Nothing to do but show progress.
@@ -175,7 +189,7 @@ Not verifiable here: Windows Explorer double-click, the taskbar flash, and real 
 
 ## Build order
 1. Install step (A) with tests.
-2. Finder (where it looks) with tests.
+2. Folder browser model (Places, listing, up/down) with tests.
 3. Add games screen and tile (B), with headless flow tests and screenshots.
 4. Game options and Remove (C), with tests and screenshots.
 5. Drag and drop (D).

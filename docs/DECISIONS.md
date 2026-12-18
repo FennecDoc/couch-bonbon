@@ -242,3 +242,12 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - Still waiting for the laptop check (`docs/plans/phase-7-fixes.md`): A confirms and the prompt shows A, two Pro
   Controllers each join with A in Firefly Meadow without flicker, A boosts in Bonbon Rover; plus GPU % before and
   after for the benchmarking and optimization work that follows.
+
+## D-038 — Phase 8 plan approved: install and remove games from the launcher (2026-12-18)
+- The owner approved `docs/plans/phase-8.md`, including double-click install on Windows (E: a per-user `.couch` file
+  type and one launcher at a time).
+- Changed at approval: **the player chooses where to look** with a controller-driven folder browser (Recent folders,
+  Downloads, Desktop, drives) instead of an automatic search of fixed places.
+- Defaults kept: no downgrades; saves are always kept on Remove; the original file is never moved or deleted; a
+  double-clicked file only opens the confirmation. `.couch` files copied into the packages folder by hand still work
+  (D-025).
