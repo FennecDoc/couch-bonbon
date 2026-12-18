@@ -131,6 +131,11 @@ impl AddGames {
         self.copy.as_ref().is_some_and(|c| c.result.is_some())
     }
 
+    /// A removed game no longer waits to settle.
+    pub(crate) fn forget_pending(&mut self, id: &str) {
+        self.pending.retain(|p| p.id != id);
+    }
+
     fn show(&mut self, screen: Screen) {
         self.screen = screen;
         self.redraw = true;

@@ -65,6 +65,11 @@ impl LauncherData {
         self.save();
     }
 
+    pub fn forget(&mut self, id: &str) {
+        self.state.forget(id);
+        self.save();
+    }
+
     pub fn save(&self) {
         if let Err(e) = self.state.save(&self.state_path) {
             warn!("could not save launcher state: {e}");

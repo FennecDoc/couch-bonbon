@@ -54,6 +54,16 @@ impl LauncherState {
     }
 }
 
+impl LauncherState {
+    /// Forget a removed game: it leaves "Recently played" and is no longer the focus to return to.
+    pub fn forget(&mut self, id: &str) {
+        self.recent.retain(|r| r.id != id);
+        if self.last_focused.as_deref() == Some(id) {
+            self.last_focused = None;
+        }
+    }
+}
+
 pub fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
@@ -61,6 +71,20 @@ pub fn now_secs() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_game_leaves_recently_played() {
+        let mut s = LauncherState::default();
+        s.played("a", 1);
+        s.played("b", 2);
+        s.forget("b");
+        let ids: Vec<&str> = s.recent.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["a"]);
+        assert_eq!(s.last_focused, None);
+        s.played("a", 3);
+        s.forget("b");
+        assert_eq!(s.last_focused.as_deref(), Some("a"));
+    }
 
     #[test]
     fn recent_list_orders_dedups_and_caps() {

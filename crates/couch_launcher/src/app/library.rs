@@ -35,6 +35,7 @@ impl Plugin for LibraryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selected>()
             .add_message::<LibraryNotice>()
+            .add_message::<RemoveGame>()
             .init_resource::<DialogState>()
             .init_resource::<Crashes>()
             .init_resource::<LayoutMode>()
@@ -51,6 +52,8 @@ impl Plugin for LibraryPlugin {
                     remember_focus,
                     update_hero,
                     update_confirm_hint,
+                    open_game_options,
+                    remove_game,
                     scroll_rows,
                     on_back,
                     on_game_ended,
@@ -140,6 +143,10 @@ pub struct LibraryNotice {
     pub body: String,
 }
 
+/// Remove an installed game (confirmed in the Game options dialog).
+#[derive(Message, Clone, Debug, PartialEq, Eq)]
+pub struct RemoveGame(pub String);
+
 /// The "Add games" tile at the end of the library row (Phase 8); its position in the row.
 #[derive(Component)]
 struct AddGamesTile(usize);
@@ -198,6 +205,16 @@ enum Dialog {
         retry: bool,
     },
     ConfirmQuit,
+    /// `<Alt>` on a game card. `blocked` says why it can't be removed, if it can't.
+    GameOptions {
+        id: String,
+        title: String,
+        blocked: Option<String>,
+    },
+    ConfirmRemove {
+        id: String,
+        title: String,
+    },
 }
 
 /// Quick crashes in a row (the crash-loop guard).
@@ -228,6 +245,8 @@ enum DialogButton {
     Quit,
     Stay,
     TryAgain(String),
+    AskRemove(String),
+    Remove(String),
 }
 
 /// Badges shown in the hero banner.
@@ -537,6 +556,7 @@ fn rebuild_library(
                 Node { margin: UiRect { left: px(ROW_LEFT), top: px(22), bottom: px(34), ..default() }, ..default() },
                 children![hint_bar(&[
                     (CouchAction::Confirm, if tile_focus { "Open" } else { "Play" }),
+                    (CouchAction::Alt, GAME_OPTIONS),
                     (CouchAction::Pause, "Settings"),
                     (CouchAction::Back, "Quit")
                 ])],
@@ -612,24 +632,37 @@ fn remember_focus(
 #[derive(Component)]
 struct LibraryHints;
 
+const GAME_OPTIONS: &str = "Game options";
+
 fn update_confirm_hint(
     selected: Res<Selected>,
     library: Res<Library>,
     hints: Query<Entity, With<LibraryHints>>,
+    added: Query<(), Added<LibraryHints>>,
     children: Query<&Children>,
+    parents: Query<&ChildOf>,
     mut texts: Query<&mut Text>,
+    mut nodes: Query<&mut Node>,
 ) {
-    if !selected.is_changed() && !library.is_changed() {
+    if !selected.is_changed() && !library.is_changed() && added.is_empty() {
         return;
     }
     let tile = selected.0.as_deref() == Some(ADD_GAMES_SELECTED) || library.entries.is_empty();
     let (from, to) = if tile { ("Play", "Open") } else { ("Open", "Play") };
     for root in &hints {
         for e in children.iter_descendants(root) {
-            if let Ok(mut t) = texts.get_mut(e)
-                && t.0 == from
-            {
+            let Ok(mut t) = texts.get_mut(e) else { continue };
+            if t.0 == from {
                 t.0 = to.into();
+            } else if t.0 == GAME_OPTIONS
+                && let Ok(group) = parents.get(e)
+                && let Ok(mut node) = nodes.get_mut(group.parent())
+            {
+                // Game options only applies to a game, not the Add games tile.
+                let display = if tile { Display::None } else { Display::Flex };
+                if node.display != display {
+                    node.display = display;
+                }
             }
         }
     }
@@ -742,6 +775,81 @@ fn scroll_target(index: usize, card: f32, screen_width: f32) -> f32 {
     if overflow > 0.0 { ROW_LEFT - overflow } else { ROW_LEFT }
 }
 
+/// `<Alt>` on a game card opens its Game options.
+#[allow(clippy::too_many_arguments)]
+fn open_game_options(
+    mut input: ResMut<CouchInput>,
+    paused: Res<CouchPaused>,
+    running: Res<Running>,
+    add: Res<super::add_games::AddGames>,
+    focus: Res<InputFocus>,
+    cards: Query<&Card>,
+    library: Res<Library>,
+    mut dialog: ResMut<DialogState>,
+) {
+    if paused.0
+        || add.is_open()
+        || running.0.is_some()
+        || dialog.current.is_some()
+        || input.menu_open_this_frame()
+        || !input.just_pressed(CouchAction::Alt)
+    {
+        return;
+    }
+    let Some(card) = focus.get().and_then(|e| cards.get(e).ok()) else { return };
+    let Some(entry) = library.entries.get(card.entry) else { return };
+    input.consume(CouchAction::Alt);
+    dialog.open(Dialog::GameOptions {
+        id: entry.id.clone(),
+        title: entry.title.clone(),
+        blocked: crate::install::removable(entry, &library.roots).err(),
+    });
+}
+
+/// Remove a game's files from the packages folder, with their unpacked copies; saves stay.
+fn remove_game(
+    mut requests: MessageReader<RemoveGame>,
+    worker: Res<super::UnpackWorker>,
+    mut add: ResMut<super::add_games::AddGames>,
+    mut library: ResMut<Library>,
+    mut data: ResMut<LauncherData>,
+    mut dialog: ResMut<DialogState>,
+    mut art: ResMut<ArtCache>,
+) {
+    let Some(RemoveGame(id)) = requests.read().last().cloned() else { return };
+    let title = library.find(&id).map(|i| library.entries[i].title.clone()).unwrap_or_else(|| id.clone());
+    if worker.busy() || add.copying() {
+        dialog.open(Dialog::Notice {
+            title: format!("{title} wasn't removed"),
+            body: "A game is being installed or unpacked. Try again in a moment.".into(),
+        });
+        return;
+    }
+    match crate::install::remove(&id, &data.paths.packages_dir(), &data.paths.unpacked_dir()) {
+        Ok(files) => {
+            info!("removed {id}: {} file(s)", files.len());
+            add.forget_pending(&id);
+            data.forget(&id);
+            let roots = library.roots.clone();
+            *library = Library::scan(roots);
+            art.clear();
+            let body = match library.find(&id) {
+                Some(_) => "Your saves are kept. Another copy of it is still here, so it stays in the library.",
+                None => "Your saves are kept.",
+            };
+            dialog.open(Dialog::Notice { title: format!("{title} was removed"), body: body.into() });
+        }
+        Err(e) => {
+            warn!("could not remove {id}: {e}");
+            let roots = library.roots.clone();
+            *library = Library::scan(roots);
+            dialog
+                .open(Dialog::Notice { title: format!("{title} couldn't be removed"), body: format!("Because {e}.") });
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn on_activate(
     ev: On<Activate>,
     cards: Query<&Card>,
@@ -752,6 +860,7 @@ fn on_activate(
     mut start: MessageWriter<StartGame>,
     mut dialog: ResMut<DialogState>,
     mut exit: MessageWriter<AppExit>,
+    mut remove: MessageWriter<RemoveGame>,
 ) {
     if let Ok(button) = buttons.get(ev.entity) {
         match button {
@@ -764,6 +873,14 @@ fn on_activate(
                 if let Some(i) = library.find(id) {
                     start.write(StartGame(i));
                 }
+            }
+            DialogButton::AskRemove(id) => {
+                let title = library.find(id).map(|i| library.entries[i].title.clone()).unwrap_or_default();
+                dialog.open(Dialog::ConfirmRemove { id: id.clone(), title });
+            }
+            DialogButton::Remove(id) => {
+                dialog.close();
+                remove.write(RemoveGame(id.clone()));
             }
         }
         return;
@@ -893,6 +1010,21 @@ fn show_dialog(
             "Quit Couch Bonbon?".into(),
             "You can start it again from the desktop.".into(),
             vec![(DialogButton::Stay, "Stay"), (DialogButton::Quit, "Quit")],
+        ),
+        Dialog::GameOptions { id, title, blocked } => match blocked {
+            None => (
+                title,
+                "Game options".into(),
+                vec![(DialogButton::AskRemove(id), "Remove from library"), (DialogButton::Stay, "Cancel")],
+            ),
+            Some(reason) => {
+                (title, format!("{reason}\nIt can't be removed from here."), vec![(DialogButton::Ok, "OK")])
+            }
+        },
+        Dialog::ConfirmRemove { id, title } => (
+            format!("Remove {title}?"),
+            "Your saves are kept, so you can carry on if you add it again.".into(),
+            vec![(DialogButton::Stay, "Keep it"), (DialogButton::Remove(id), "Remove")],
         ),
     };
     let button_nodes: Vec<_> = buttons
