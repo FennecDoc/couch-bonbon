@@ -193,6 +193,14 @@ pub fn scan_all_for(roots: &ScanRoots, contract: &Version) -> Vec<GameEntry> {
     all
 }
 
+/// [`scan`], plus whether any `.couch` file is waiting to be unpacked, including one hidden
+/// behind a working copy of the same game (an update being installed, Phase 8).
+pub fn scan_with_pending(roots: &ScanRoots) -> (Vec<GameEntry>, bool) {
+    let all = scan_all(roots);
+    let pending = has_pending_archives(&all);
+    (dedup(all), pending)
+}
+
 /// Keep one entry per id (see [`scan`]).
 fn dedup(all: Vec<GameEntry>) -> Vec<GameEntry> {
     let mut kept: Vec<GameEntry> = Vec::new();
@@ -401,6 +409,32 @@ save_namespace = "game"
         assert_eq!(list[0].status, Status::Unpacking);
         assert_eq!(list[0].title, "Game org.test.c", "title read from the archive");
         assert!(has_pending_archives(&list));
+    }
+
+    #[test]
+    fn an_update_hidden_behind_the_working_copy_still_counts_as_pending() {
+        let tmp = tempfile::tempdir().unwrap();
+        let user = tmp.path().join("packages");
+        let unpacked = tmp.path().join("u");
+        std::fs::create_dir_all(&user).unwrap();
+        for version in ["1.0.0", "1.2.0"] {
+            let src =
+                make(&tmp.path().join(format!("src-{version}")), "d", &manifest("org.test.d", version, "^0.1"), true);
+            std::fs::write(src.join("bin").join(if cfg!(windows) { "game" } else { "game.exe" }), b"").unwrap();
+            couch_archive::pack_dir(&src, &user.join(format!("d-{version}.couch"))).unwrap();
+            if version == "1.0.0" {
+                let roots = ScanRoots { bundled: None, user: Some(user.clone()), unpacked: Some(unpacked.clone()) };
+                crate::unpack::process(&roots, &unpacked, &couch_archive::Limits::default());
+            }
+        }
+        let roots = ScanRoots { bundled: None, user: Some(user), unpacked: Some(unpacked) };
+        let (shown, pending) = scan_with_pending(&roots);
+        // The library shows the working 1.0.0 ...
+        assert_eq!(shown.len(), 1);
+        assert!(shown[0].is_ready());
+        assert!(!has_pending_archives(&shown));
+        // ... but the new 1.2.0 still has to be unpacked.
+        assert!(pending);
     }
 
     #[test]

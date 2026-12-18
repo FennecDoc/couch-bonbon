@@ -34,6 +34,7 @@ pub struct LibraryPlugin;
 impl Plugin for LibraryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Selected>()
+            .add_message::<LibraryNotice>()
             .init_resource::<DialogState>()
             .init_resource::<Crashes>()
             .init_resource::<LayoutMode>()
@@ -52,6 +53,7 @@ impl Plugin for LibraryPlugin {
                     scroll_rows,
                     on_back,
                     on_game_ended,
+                    show_notices,
                     show_dialog,
                     show_running_card,
                     block_menu,
@@ -70,7 +72,7 @@ enum Row {
 
 /// Id of the game the focus ring is on (survives rebuilds and restarts).
 #[derive(Resource, Default, Debug)]
-struct Selected(Option<String>);
+pub(crate) struct Selected(pub(crate) Option<String>);
 
 #[derive(Component)]
 struct LibraryRoot;
@@ -129,6 +131,56 @@ struct HeroStatus;
 
 #[derive(Component)]
 struct RunningCard;
+
+/// A notice to show over the library (e.g. an installed game that couldn't be unpacked).
+#[derive(Message, Clone, Debug, PartialEq, Eq)]
+pub struct LibraryNotice {
+    pub title: String,
+    pub body: String,
+}
+
+/// The "Add games" tile at the end of the library row (Phase 8); its position in the row.
+#[derive(Component)]
+struct AddGamesTile(usize);
+
+/// [`Selected`] while the "Add games" tile has focus (no package id is empty).
+pub(crate) const ADD_GAMES_SELECTED: &str = "";
+
+fn add_games_tile(position: usize, default_focus: bool) -> impl Bundle {
+    (
+        AddGamesTile(position),
+        Focusable,
+        FocusOrder(if default_focus { -10 } else { 1 }),
+        Node {
+            flex_direction: FlexDirection::Column,
+            width: px(CARD),
+            flex_shrink: 0.0,
+            row_gap: px(10),
+            padding: UiRect::all(px(8)),
+            border: UiRect::all(px(theme::FOCUS_BORDER)),
+            border_radius: BorderRadius::all(px(20)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+        children![
+            (
+                Node {
+                    width: percent(100),
+                    aspect_ratio: Some(1.0),
+                    border_radius: BorderRadius::all(px(14)),
+                    border: UiRect::all(px(4)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BorderColor::all(theme::TEXT_DIM),
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
+                children![text("+", CARD * 0.4, theme::TEXT_DIM)],
+            ),
+            (text("Add games", theme::FONT_BODY, theme::TEXT), Node { margin: UiRect::left(px(6)), ..default() },),
+        ],
+    )
+}
 
 #[derive(Clone, Debug, PartialEq)]
 enum Dialog {
@@ -441,13 +493,13 @@ fn rebuild_library(
             r.spawn(super::controller_hint::hint_node());
 
             if empty {
-                let mut msg = String::from("No games found yet.\nCouch Bonbon looks for game packages in:");
-                for root in library.roots.describe() {
-                    msg.push_str(&format!("\n  \u{2022} {root}"));
-                }
                 r.spawn((
-                    Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(120), ..default() }, ..default() },
-                    text(msg, theme::FONT_BODY, theme::TEXT),
+                    Node { margin: UiRect { left: px(ROW_LEFT), bottom: px(24), ..default() }, ..default() },
+                    text(
+                        "No games yet. Choose Add games to install one from a .couch file.",
+                        theme::FONT_BODY,
+                        theme::TEXT,
+                    ),
                 ));
             }
             if has_recent {
@@ -471,16 +523,14 @@ fn rebuild_library(
                     ],
                 ));
             }
-            if !empty {
-                r.spawn((
-                    Node {
-                        margin: UiRect { left: px(ROW_LEFT), top: px(20), bottom: px(10), ..default() },
-                        ..default()
-                    },
-                    bold_text("Library", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
-                ));
-                r.spawn(strip(Row::Library, lib_cards));
-            }
+            r.spawn((
+                Node { margin: UiRect { left: px(ROW_LEFT), top: px(20), bottom: px(10), ..default() }, ..default() },
+                bold_text("Library", theme::FONT_BODY, theme::TEXT_DIM, &fonts),
+            ));
+            let tile_focus = empty || sel == Some(ADD_GAMES_SELECTED);
+            r.spawn(strip(Row::Library, lib_cards)).with_children(|s| {
+                s.spawn(add_games_tile(library.entries.len(), tile_focus));
+            });
             r.spawn((
                 Node { margin: UiRect { left: px(ROW_LEFT), top: px(22), bottom: px(34), ..default() }, ..default() },
                 children![hint_bar(&[
@@ -525,11 +575,23 @@ fn jump_between_rows(
 fn remember_focus(
     focus: Res<InputFocus>,
     cards: Query<&Card>,
+    tiles: Query<&AddGamesTile>,
     library: Res<Library>,
     mut selected: ResMut<Selected>,
     mut strips: Query<&mut RowStrip>,
 ) {
     if !focus.is_changed() {
+        return;
+    }
+    if let Some(AddGamesTile(position)) = focus.get().and_then(|e| tiles.get(e).ok()) {
+        if selected.0.as_deref() != Some(ADD_GAMES_SELECTED) {
+            selected.0 = Some(ADD_GAMES_SELECTED.to_string());
+        }
+        for mut s in &mut strips {
+            if s.row == Row::Library && s.index != *position {
+                s.index = *position;
+            }
+        }
         return;
     }
     let Some(card) = focus.get().and_then(|e| cards.get(e).ok()) else { return };
@@ -558,6 +620,25 @@ fn update_hero(
     mut commands: Commands,
 ) {
     if !selected.is_changed() && roots.is_empty() && !library.is_changed() {
+        return;
+    }
+    if selected.0.as_deref() == Some(ADD_GAMES_SELECTED) || library.entries.is_empty() {
+        // The "Add games" tile.
+        for mut slot in &mut hero {
+            slot.set(None, Color::srgb(0.08, 0.09, 0.12), Color::WHITE);
+        }
+        for mut t in &mut texts.p0() {
+            t.0 = "Add games".into();
+        }
+        for mut t in &mut texts.p1() {
+            t.0 = "Install a game from a .couch file in Downloads, on the Desktop or on a USB stick.".into();
+        }
+        for (_, mut node) in &mut texts.p2() {
+            node.display = Display::None;
+        }
+        for e in &badges_q {
+            commands.entity(e).despawn_children();
+        }
         return;
     }
     let Some(entry) = selected.0.as_deref().and_then(|id| library.find(id)).map(|i| &library.entries[i]) else {
@@ -635,6 +716,8 @@ fn scroll_target(index: usize, card: f32, screen_width: f32) -> f32 {
 fn on_activate(
     ev: On<Activate>,
     cards: Query<&Card>,
+    tiles: Query<(), With<AddGamesTile>>,
+    mut open_add: MessageWriter<super::add_games::OpenAddGames>,
     buttons: Query<&DialogButton>,
     library: Res<Library>,
     mut start: MessageWriter<StartGame>,
@@ -656,6 +739,10 @@ fn on_activate(
         }
         return;
     }
+    if tiles.contains(ev.entity) {
+        open_add.write(super::add_games::OpenAddGames::default());
+        return;
+    }
     if let Ok(card) = cards.get(ev.entity) {
         let e = &library.entries[card.entry];
         match e.status_text() {
@@ -671,6 +758,7 @@ fn on_back(
     mut input: ResMut<CouchInput>,
     paused: Res<CouchPaused>,
     running: Res<Running>,
+    add: Res<super::add_games::AddGames>,
     mut dialog: ResMut<DialogState>,
     mut quit: MessageReader<MenuQuitRequested>,
 ) {
@@ -678,7 +766,12 @@ fn on_back(
         dialog.open(Dialog::ConfirmQuit);
         return;
     }
-    if paused.0 || input.menu_open_this_frame() || running.0.is_some() || !input.just_pressed(CouchAction::Back) {
+    if paused.0
+        || add.is_open()
+        || input.menu_open_this_frame()
+        || running.0.is_some()
+        || !input.just_pressed(CouchAction::Back)
+    {
         return;
     }
     input.consume(CouchAction::Back);
@@ -719,6 +812,12 @@ fn on_game_ended(
     let roots = library.roots.clone();
     *library = Library::scan(roots);
     art.clear();
+}
+
+fn show_notices(mut notices: MessageReader<LibraryNotice>, mut dialog: ResMut<DialogState>) {
+    if let Some(n) = notices.read().last() {
+        dialog.open(Dialog::Notice { title: n.title.clone(), body: n.body.clone() });
+    }
 }
 
 /// The last `max` bytes of a text file (lossy), or empty.
@@ -862,11 +961,12 @@ fn show_running_card(
 /// The settings menu stays closed while a dialog is up or a game runs.
 fn block_menu(
     dialog: Res<DialogState>,
+    add: Res<super::add_games::AddGames>,
     running: Res<Running>,
     suspension: Res<InputSuspension>,
     mut blocked: ResMut<MenuBlocked>,
 ) {
-    let want = dialog.current.is_some() || running.0.is_some() || suspension.is_suspended();
+    let want = dialog.current.is_some() || add.is_open() || running.0.is_some() || suspension.is_suspended();
     if blocked.0 != want {
         blocked.0 = want;
     }

@@ -12,6 +12,7 @@ use crate::{
     state::{self, LauncherState},
 };
 
+pub mod add_games;
 pub mod art;
 pub mod calm;
 pub mod controller_hint;
@@ -23,11 +24,13 @@ pub mod library;
 pub struct Library {
     pub entries: Vec<GameEntry>,
     pub roots: ScanRoots,
+    /// A `.couch` file is waiting to be unpacked (possibly hidden behind a working copy).
+    pub pending_archives: bool,
 }
 
 impl Library {
     pub fn scan(roots: ScanRoots) -> Self {
-        let entries = registry::scan(&roots);
+        let (entries, pending_archives) = registry::scan_with_pending(&roots);
         for e in &entries {
             for w in &e.warnings {
                 warn!("{w}");
@@ -40,7 +43,7 @@ impl Library {
         if entries.is_empty() {
             warn!("no games found in {:?}", roots.describe());
         }
-        Self { entries, roots }
+        Self { entries, roots, pending_archives }
     }
 
     pub fn find(&self, id: &str) -> Option<usize> {
@@ -93,6 +96,7 @@ impl Plugin for LauncherPlugin {
         });
         let exe = std::env::current_exe().ok();
         let roots = ScanRoots::discover(exe.as_deref(), Some(paths.packages_dir()), Some(paths.unpacked_dir()));
+        crate::install::clean_leftovers(&paths.packages_dir());
         let state_path = paths.config_dir.join(state::STATE_FILE);
         let (state, warning) = LauncherState::load(&state_path);
         if let Some(w) = warning {
@@ -108,6 +112,7 @@ impl Plugin for LauncherPlugin {
                 library::LibraryPlugin,
                 controller_hint::ControllerHintPlugin,
                 calm::CalmPlugin,
+                add_games::AddGamesPlugin,
             ))
             .add_systems(Startup, |mut commands: Commands| {
                 // Flat UI gains nothing from multisampling (Phase 7: less GPU work).
@@ -120,7 +125,14 @@ impl Plugin for LauncherPlugin {
 
 /// The background thread that unpacks new or changed `.couch` files.
 #[derive(Resource, Default)]
-struct UnpackWorker(Option<std::sync::Mutex<std::sync::mpsc::Receiver<usize>>>);
+pub(crate) struct UnpackWorker(Option<std::sync::Mutex<std::sync::mpsc::Receiver<usize>>>);
+
+impl UnpackWorker {
+    /// Unpacking now: the index must not be changed by anything else (installs, removals).
+    pub(crate) fn busy(&self) -> bool {
+        self.0.is_some()
+    }
+}
 
 /// Start the worker when the library shows games that are "getting ready" (and no game is
 /// running, so it never competes with one); rescan when it's done.
@@ -128,6 +140,7 @@ fn unpack_in_background(
     mut worker: ResMut<UnpackWorker>,
     mut library: ResMut<Library>,
     running: Res<handover::Running>,
+    add: Res<add_games::AddGames>,
     proxy: Option<Res<bevy::winit::EventLoopProxyWrapper>>,
 ) {
     if let Some(rx) = &worker.0 {
@@ -147,7 +160,8 @@ fn unpack_in_background(
         }
         return;
     }
-    if running.0.is_some() || !registry::has_pending_archives(&library.entries) {
+    // Never while an install is copying or changing the index (Phase 8).
+    if running.0.is_some() || add.copying() || !library.pending_archives {
         return;
     }
     let Some(unpacked) = library.roots.unpacked.clone() else { return };

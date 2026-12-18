@@ -189,6 +189,11 @@ impl Default for Browser {
 }
 
 impl Browser {
+    /// The current request number (replies carrying another are dropped).
+    pub fn request(&self) -> u64 {
+        self.request
+    }
+
     /// Show the Places page (reads drives again).
     pub fn open_places(&mut self) -> Job {
         self.request += 1;

@@ -100,7 +100,7 @@ impl Candidate {
         match &self.verdict {
             Ok(Offer::New) => "New".into(),
             Ok(Offer::Update { from }) => {
-                format!("Update ({from} \u{2192} {})", self.version.as_ref().map(|v| v.to_string()).unwrap_or_default())
+                format!("Update from {from} to {}", self.version.as_ref().map(|v| v.to_string()).unwrap_or_default())
             }
             Ok(Offer::Reinstall) => "Already installed \u{2014} reinstall to repair it".into(),
             Err(Blocked::AlreadyInLibrary) => "Already in your library".into(),
@@ -576,7 +576,7 @@ save_namespace = "deep_space"
         env.install(&v1).unwrap();
         assert_eq!(env.assess(&v1).verdict, Ok(Offer::Reinstall));
         assert_eq!(env.assess(&v2).verdict, Ok(Offer::Update { from: Version::new(1, 0, 0) }));
-        assert_eq!(env.assess(&v2).status_text(), "Update (1.0.0 \u{2192} 2.0.0)");
+        assert_eq!(env.assess(&v2).status_text(), "Update from 1.0.0 to 2.0.0");
 
         env.install(&v2).unwrap();
         env.unpack_all();
