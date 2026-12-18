@@ -7,6 +7,7 @@
 pub mod app;
 pub mod checks;
 pub mod crash;
+pub mod install;
 pub mod registry;
 pub mod state;
 pub mod supervisor;

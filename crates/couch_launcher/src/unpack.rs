@@ -55,6 +55,11 @@ impl Index {
         fs::rename(tmp, unpacked.join(INDEX_FILE))
     }
 
+    /// The id recorded for an archive, if it has been looked at.
+    pub fn id_of(&self, archive: &Path) -> Option<&str> {
+        self.find(archive).map(|e| e.id.as_str()).filter(|id| !id.is_empty())
+    }
+
     fn find(&self, archive: &Path) -> Option<&IndexEntry> {
         self.entries.iter().find(|e| e.archive == archive)
     }
@@ -63,6 +68,24 @@ impl Index {
         self.entries.retain(|e| e.archive != entry.archive);
         self.entries.push(entry);
     }
+}
+
+/// Forget index entries chosen by `drop`, and delete their unpacked folders unless a kept
+/// entry still uses the same folder (two files with the same contents share one).
+/// The unpack worker must not be running (the launcher only calls this when it is idle).
+pub fn forget(unpacked: &Path, drop: impl Fn(&IndexEntry) -> bool) -> std::io::Result<()> {
+    let mut index = Index::load(unpacked);
+    let (gone, kept): (Vec<IndexEntry>, Vec<IndexEntry>) = index.entries.drain(..).partition(|e| drop(e));
+    index.entries = kept;
+    index.save(unpacked)?;
+    let in_use: HashSet<&str> = index.entries.iter().map(|e| e.folder.as_str()).collect();
+    for e in gone.iter().filter(|e| !e.folder.is_empty() && !in_use.contains(e.folder.as_str())) {
+        let dir = unpacked.join(&e.folder);
+        if dir.exists() {
+            fs::remove_dir_all(dir)?;
+        }
+    }
+    Ok(())
 }
 
 /// Size and modification time: the cheap "has this file changed" check.

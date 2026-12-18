@@ -170,6 +170,16 @@ pub fn scan(roots: &ScanRoots) -> Vec<GameEntry> {
 
 /// [`scan`] against `contract` (tests use other versions).
 pub fn scan_for(roots: &ScanRoots, contract: &Version) -> Vec<GameEntry> {
+    dedup(scan_all_for(roots, contract))
+}
+
+/// Every copy of every game, before duplicates are merged (the install check needs them all).
+pub fn scan_all(roots: &ScanRoots) -> Vec<GameEntry> {
+    scan_all_for(roots, &CONTRACT_VERSION)
+}
+
+/// [`scan_all`] against `contract`.
+pub fn scan_all_for(roots: &ScanRoots, contract: &Version) -> Vec<GameEntry> {
     let mut all = Vec::new();
     if let Some(b) = &roots.bundled {
         scan_dir(b, Source::Bundled, contract, &mut all);
@@ -180,6 +190,11 @@ pub fn scan_for(roots: &ScanRoots, contract: &Version) -> Vec<GameEntry> {
     if let Some(unpacked) = &roots.unpacked {
         scan_archives(roots, unpacked, contract, &mut all);
     }
+    all
+}
+
+/// Keep one entry per id (see [`scan`]).
+fn dedup(all: Vec<GameEntry>) -> Vec<GameEntry> {
     let mut kept: Vec<GameEntry> = Vec::new();
     for entry in all {
         match kept.iter().position(|k| k.id == entry.id) {
