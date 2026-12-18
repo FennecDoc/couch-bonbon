@@ -3,6 +3,7 @@ name = "couch_contract"
 description = "Bevy-free contract between the Couch Bonbon launcher and game packages: manifest, comfort settings, paths, launch protocol."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]

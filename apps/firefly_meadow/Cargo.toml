@@ -3,6 +3,7 @@ name = "firefly_meadow"
 description = "Phase 5 example game: a calm 2D co-op game for 1–4 players built on couch_core."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

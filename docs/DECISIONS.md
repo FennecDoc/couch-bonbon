@@ -41,7 +41,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 
 ## D-010 Art, glyphs & licensing
 - No trademarked console glyph art. Button prompts are a CC0 icon pack or drawn procedurally. Game art is CC0 or procedural. Fonts are OFL.
-- Repo licence: **MIT OR Apache-2.0** (Rust ecosystem convention) — default, owner may override.
+- Repo licence: **MIT OR Apache-2.0** (Rust ecosystem convention). Confirmed by the owner on 2026-12-18, when the repo was made public (so CI runs on free GitHub runners); `LICENSE-MIT` and `LICENSE-APACHE` added, copyright "The Couch Bonbon Contributors".
 
 ## D-011 Naming
 - Product: **Couch Bonbon**. Crates: `couch_contract`, `couch_core`, `couch_launcher`, …. Data/config folder name: `couch_bonbon`. Package IDs: reverse-DNS chosen by each creator (example: `org.couchbonbon.<game>`). Default, owner may override.

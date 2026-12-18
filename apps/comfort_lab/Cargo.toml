@@ -3,6 +3,7 @@ name = "comfort_lab"
 description = "Phase 1 demo: TV display, controller prompts and comfort filters, driven by gamepad."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

@@ -178,5 +178,5 @@ COUCH_AUTOSHOT=shot.png COUCH_AUTOSHOT_FRAME=240 xvfb-run -a -s "-screen 0 1920x
 ```
 
 ## Licences
-Code licence: to be confirmed by the owner (proposed: MIT OR Apache-2.0).
+Code licence: MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
 Bundled font: Atkinson Hyperlegible, SIL Open Font License 1.1 (`crates/couch_core/assets/fonts/`).

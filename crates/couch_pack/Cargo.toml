@@ -3,6 +3,7 @@ name = "couch_pack"
 description = "Assembles a game package folder from a game crate and writes .couch files (used by cargo couch and xtask)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

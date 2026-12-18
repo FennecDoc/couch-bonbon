@@ -3,6 +3,7 @@ name = "couch_launcher"
 description = "Couch Bonbon 10-foot launcher: library, game process supervision, settings."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

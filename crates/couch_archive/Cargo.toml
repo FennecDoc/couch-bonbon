@@ -3,6 +3,7 @@ name = "couch_archive"
 description = "Reads and writes .couch game packages (zip) safely. No Bevy."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

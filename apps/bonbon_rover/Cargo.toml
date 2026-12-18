@@ -3,6 +3,7 @@ name = "bonbon_rover"
 description = "Phase 2 game package: a low-poly arena game for 1–2 players built on couch_core."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

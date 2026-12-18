@@ -3,6 +3,7 @@ name = "xtask"
 description = "Build helpers: assemble game packages, self-check and smoke-test them (cargo xtask --help)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

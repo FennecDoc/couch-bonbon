@@ -3,6 +3,7 @@ name = "couch_core"
 description = "Couch Bonbon TV runtime: CouchCorePlugin for Bevy games and the launcher (display, input, comfort, TV UI kit)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
