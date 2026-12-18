@@ -110,7 +110,7 @@ left = bullets([
     "Start menu shortcut and its target, <font name='Mono'>.couch</font> keys); the installed launcher finds and starts "
     "all three games; marker files in every data folder; an update to a test version 99.0.0 <b>while the launcher "
     "runs</b> (it is closed, the markers stay, a dropped game is gone, the Settings switch is respected); a downgrade "
-    "refused; uninstall refused while the launcher is open; uninstall keeping data and a portable copy's registration; "
+    "refused; the same version installed again (a repair, as every CI build is 0.1.0); uninstall refused while the launcher is open; uninstall keeping data and a portable copy's registration; "
     "uninstall with data removal, deleting exactly the two data folders.",
     "Here: the launcher's two new options (turn double-click on or off for the installer) with tests, including that "
     "uninstalling removes only its own registration; the icon decodes for the window; lint clean, also for Windows; "

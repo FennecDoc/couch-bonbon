@@ -93,6 +93,8 @@ Check ($u.DisplayName -eq 'Couch Bonbon') "installed-apps entry named Couch Bonb
 Check ($u.DisplayVersion -eq $Version) "installed-apps entry shows version $Version (got '$($u.DisplayVersion)')"
 Check ($u.DisplayIcon -like '*couch_launcher.exe*') "installed-apps entry uses the launcher's icon (got '$($u.DisplayIcon)')"
 Check ($u.Publisher -eq 'Couch Bonbon') "publisher Couch Bonbon (got '$($u.Publisher)')"
+$uninstaller = $u.UninstallString.Trim('"')
+Check (($uninstaller -like "$App\unins*.exe") -and (Test-Path $uninstaller)) "the uninstall command is the installed uninstaller (got '$($u.UninstallString)')"
 Check (Test-Path $StartLink) 'Start menu shortcut'
 Check ((Link-Target $StartLink) -eq $Exe) 'the shortcut starts the installed launcher'
 Check (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Couch Bonbon.lnk'))) 'no desktop shortcut by default'
@@ -115,19 +117,15 @@ Check (Markers-Present) 'markers written'
 
 # ---------------------------------------------------------------------------------------
 Step "4. Update to $NewerVersion"
-# Spike: can the windowed launcher run on this runner? If so, the update must close it.
+# The windowed launcher runs on the CI runner (found in the Phase 9 spike), so the update must close it.
 $running = Start-Process -FilePath $Exe -PassThru
 Start-Sleep -Seconds 15
-$windowed = -not $running.HasExited
-if ($windowed) { Write-Host "  the launcher is running (pid $($running.Id)); the update must close it" }
-else { Write-Host "  the windowed launcher can't run here (exit code $($running.ExitCode)): closing it is a laptop check" }
+Check (-not $running.HasExited) "the launcher is running (pid $($running.Id))"
 Check ((Run-Setup $NewerSetup 'update.log') -eq 0) 'silent update succeeded'
-if ($windowed) {
-    Start-Sleep -Seconds 2
-    $closed = $running.HasExited
-    if (-not $closed) { Stop-Process -Id $running.Id -Force }
-    Check $closed 'the update closed the running launcher'
-}
+Start-Sleep -Seconds 2
+$closed = $running.HasExited
+if (-not $closed) { Stop-Process -Id $running.Id -Force }
+Check $closed 'the update closed the running launcher'
 Check ((Get-ItemProperty $UninstallKey).DisplayVersion -eq $NewerVersion) "installed-apps entry shows $NewerVersion"
 Check (Markers-Present) 'every data folder kept'
 Check (-not (Test-Path (Join-Path $App 'games\old_game'))) 'a bundled game dropped from the new version is gone'
@@ -136,9 +134,15 @@ Check ($null -eq (Default-Value "$Classes\CouchBonbon.Game\shell\open\command"))
 Set-OpenCouchFiles $true
 
 # ---------------------------------------------------------------------------------------
-Step "5. The older installer ($Version) refuses to downgrade"
+Step "5. The older installer ($Version) refuses to downgrade; the same version reinstalls"
 Check ((Run-Setup $Setup 'downgrade.log') -ne 0) 'it exits with an error'
 Check ((Get-ItemProperty $UninstallKey).DisplayVersion -eq $NewerVersion) "still $NewerVersion"
+# Every CI build has the same version, so this repair is what an update on the laptop does.
+Remove-Item -LiteralPath (Join-Path $App 'games\comfort_lab') -Recurse -Force
+Check ((Run-Setup $NewerSetup 'repair.log') -eq 0) "the $NewerVersion installer runs again over $NewerVersion (a repair)"
+Check ((Get-ItemProperty $UninstallKey).DisplayVersion -eq $NewerVersion) "still $NewerVersion"
+Check (Test-Path (Join-Path $App 'games\comfort_lab\manifest.toml')) 'a deleted bundled game is put back'
+Check (Markers-Present) 'every data folder kept'
 
 # Back on, as at a normal start, for the next steps.
 Check ((Start-Process -FilePath $Exe -ArgumentList '--register-filetype' -Wait -PassThru).ExitCode -eq 0) '--register-filetype'
@@ -146,8 +150,14 @@ Check ((Default-Value "$Classes\CouchBonbon.Game\shell\open\command") -eq $OurCo
 
 # ---------------------------------------------------------------------------------------
 Step '6. Uninstall refuses while the launcher runs'
-$hold = [System.IO.File]::Open($Exe, 'Open', 'Read', 'Read')
-try { Run-Uninstall @() 'uninstall-running.log' } finally { $hold.Close() }
+$running = Start-Process -FilePath $Exe -PassThru
+Start-Sleep -Seconds 15
+Check (-not $running.HasExited) "the launcher is running (pid $($running.Id))"
+try { Run-Uninstall @() 'uninstall-running.log' } finally {
+    $stillRunning = -not $running.HasExited
+    if ($stillRunning) { Stop-Process -Id $running.Id -Force; $running.WaitForExit() }
+}
+Check $stillRunning 'the uninstaller left the launcher running'
 Check (Test-Path $Exe) 'nothing was removed'
 Check (Test-Path $UninstallKey) 'still installed'
 
