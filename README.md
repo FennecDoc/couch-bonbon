@@ -96,11 +96,21 @@ If you have a `couch-bonbon.bundle` file: `git clone couch-bonbon.bundle couch-b
   game is so stuck that even this doesn't work, press Alt+F4 on the keyboard, or Ctrl+Shift+Esc to open Task Manager and end it there. To switch
   this off, set `lifeline = false` under `[input]` in `comfort.toml` (the keyboard backup has its own switch,
   `keyboard = false`, in the same place).
-- More games: put a `.couch` file (or a package folder with `manifest.toml`) in
-  `%APPDATA%\couch_bonbon\packages\`. A new `.couch` file shows as **Getting ready…** for a
-  moment while it's checked and unpacked ([`docs/PACKAGING.md`](docs/PACKAGING.md)).
-  Damaged files, and games made for another version of Couch Bonbon (**Needs update** /
-  **Too old**), are shown greyed out with the reason.
+- More games: choose **Add games** at the end of the library row. Pick where to look
+  (Downloads, Desktop, recent folders, drives and USB sticks), open folders with Confirm, and
+  choose a `.couch` file: each shows its cover, version, size and whether it is **New**, an
+  **Update**, a **Reinstall** or why it can't be installed. Confirm copies it into the library
+  with a progress bar. On Windows a `.couch` file can also be **double-clicked** (Settings row
+  "Open .couch files with Couch Bonbon" turns this off), and with a mouse a file or folder can
+  be **dropped** on the window. Each way only opens the confirmation; nothing installs until
+  you press Confirm. An update replaces the old version once the new one is ready.
+- To remove a game, press the left face button (Square on a DualSense, Y on a Switch Pro, X on an Xbox-style pad) on its card for **Game
+  options → Remove from library**. Its saves are kept.
+- Copying a `.couch` file (or a package folder with `manifest.toml`) into
+  `%APPDATA%\couch_bonbon\packages\` by hand still works. A new `.couch` file shows as
+  **Getting ready…** for a moment while it's checked and unpacked
+  ([`docs/PACKAGING.md`](docs/PACKAGING.md)). Damaged files, and games made for another version
+  of Couch Bonbon (**Needs update** / **Too old**), are shown greyed out with the reason.
 
 ### Bonbon Rover
 - **Title:** press Confirm (Cross / A / A) to play.

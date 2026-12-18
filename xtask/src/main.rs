@@ -241,11 +241,18 @@ make the first start slow.
 
 More games
 ----------
-Put a game's .couch file (or its unpacked folder) in
+Choose \"Add games\" at the end of the library row, find the game's .couch file (in
+Downloads, on the Desktop or on a USB stick) and press Confirm. Or double-click the
+.couch file, or drop it on the launcher window: the launcher asks before installing.
+(Settings > \"Open .couch files with Couch Bonbon\" turns double-click off.)
+To remove a game: the left face button (Square, or Y on a Switch Pro) on its card,
+then Remove from library. Its saves are kept.
+Copying a .couch file (or a game's unpacked folder) into
     %APPDATA%\\couch_bonbon\\packages\\
-The launcher prepares .couch files by itself; they show as \"Getting ready\" for a moment.
+by hand still works; it shows as \"Getting ready\" for a moment.
 Damaged files and games made for another version of Couch Bonbon are shown greyed out
 with the reason.
+Only one launcher runs at a time: starting it again while it is open does nothing.
 
 If something goes wrong
 -----------------------

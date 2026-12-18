@@ -79,7 +79,18 @@ Pictures named in `[media]` but missing are only a warning: the launcher shows a
 Any zip tool can make a valid `.couch` as long as it follows these rules; `cargo couch pack`
 always does, and its output is reproducible (fixed timestamps, fixed order).
 
-## Where to put it
+## Installing it
+
+Players install a `.couch` file from the launcher: **Add games** (the last tile in the library
+row) browses Downloads, the Desktop, recent folders, drives and USB sticks; on Windows a
+double-clicked `.couch` file, and a file dropped on the window, open the same confirmation.
+The launcher checks the file, copies it into the packages folder below as
+`<id>-<version>.couch`, and unpacks it. An update keeps the old version until the new one is
+unpacked; a version older than the installed one is shown but not offered. **Game options →
+Remove from library** deletes every installed file of that game (saves are kept); bundled
+games and package folders are not removed by the launcher.
+
+## Where to put it by hand
 
 | | Folder |
 | --- | --- |

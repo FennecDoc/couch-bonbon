@@ -19,6 +19,29 @@ What exists already, and is reused unchanged:
 So installing comes down to **putting a checked file into the packages folder safely**. Unpacking stays where it is.
 Most of the new work is screens.
 
+## Status (A–E built)
+| Item | Result | Evidence |
+|---|---|---|
+| A. Install step | Done | 13 tests in `install.rs`: every status in the table; copy, re-check of the copy and rename; the source untouched; a source that changes after checking and a cancelled copy leave nothing behind (running out of space takes the same clean-up path, not tested separately); Reinstall really unpacks again; Update keeps the old version until the new one is Ready and for good if unpacking fails; the file just installed is never deleted; leftovers cleaned at start. Each safety rule was broken on purpose once and a test failed. |
+| B. Add games (folder browser) | Done | `browse.rs` tests (Places order, recent folders, hidden entries, 500-entry limit, unreadable folder, stale replies dropped); end to end on the virtual screen: tile → Places → Downloads (covers and every status) → confirm → copy → Done, the new card focused; an update unpacks 1.2, then 1.0 is deleted. Screenshots at 100% and 175%. |
+| C. Game options and Remove | Done | `<Alt>` on a card → Game options → confirm → removed: files, unpacked copy and index entry gone, "Recently played" updated, saves kept (end to end and tests); bundled and folder games say why they can't be removed; Remove waits while copying or unpacking. |
+| D. Drag and drop | Done | test of what a dropped file or folder opens; the drop sends the same request as E, checked end to end there (a drop itself can't be made on the virtual screen). |
+| E. Double-click | Done | lock and inbox tests; a real second launcher process with `--install` hands its file over and exits (Linux and Windows CI); end to end: the running launcher opened that file's confirmation; registry entries tested on Windows CI under a test key (register, moved launcher, unregister, another app's `.couch` left alone). |
+| Found end to end and fixed | Done | an installed update was never unpacked while the older working copy hid it in the library (`scan_with_pending`, with a test). |
+
+### Deviations
+- The folder list draws every row (at most 500) and scrolls the focused row into view (`ScrollIntoView` in
+  `couch_core`), instead of a windowed list.
+- Cancelling a copy is the Cancel button or `<Back>` at once, without a "Cancel install?" question (the copy is
+  short and leaves nothing behind).
+- "Update (1.0.0 → 1.1.0)" reads "Update from 1.0.0 to 1.1.0": the UI font has no arrow.
+- The Settings row is a small generic "app On/Off row" in the core settings menu, shown only on Windows. At 175% its
+  label wraps to two lines.
+- Windows isn't told to refresh file icons after registering (that needs an API call outside `winreg`); Explorer
+  shows the icon after its next refresh. Opening works at once.
+- Not verifiable here: Explorer double-click itself, bringing the window forward, the taskbar flash, and real USB
+  sticks (tested with folders).
+
 ## Exit criteria
 - **A. Install step (no Bevy, `couch_launcher/src/install.rs`).** Shared by every way in (B, C, D).
   - **Check:** `inspect` the file with the existing limits, then compare it with the library. Each file gets one
@@ -27,7 +50,7 @@ Most of the new work is screens.
     | Status | When | Can install? |
     |---|---|---|
     | New | no game with this id | Yes: "Install" |
-    | Update | installed version is lower | Yes: "Update (1.0.0 → 1.1.0)" |
+    | Update | installed version is lower | Yes: "Update from 1.0.0 to 1.1.0" |
     | Reinstall | same version installed from a `.couch` | Yes: "Reinstall" (repairs a damaged copy, see below) |
     | Older | installed version is higher | No: "A newer version is installed (1.1.0)" |
     | Comes with Couch Bonbon | same or higher version is bundled in `games/` | No |
