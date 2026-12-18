@@ -264,3 +264,14 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   job's limit is 240 minutes, for runs that start without a build cache.
 - Still waiting for the laptop check (`docs/Phase-8-Digest.pdf`): install from Downloads and a USB stick, Explorer
   double-click with and without the launcher open, Remove, and the Settings switch; plus the Phase 7 checks (D-037).
+
+## D-040 — Phase 9 plan approved: installing Couch Bonbon itself (2026-12-18)
+- The owner approved `docs/plans/phase-9.md` with **Inno Setup 6** as the installer tool: a per-user Windows installer
+  (no admin password) into `%LOCALAPPDATA%\Programs\Couch Bonbon\`, a Start menu shortcut, an installed-apps entry,
+  in-place updates that keep settings, saves and installed games, no downgrades, and an uninstall that keeps data
+  unless the player says otherwise. Couch Bonbon gets its own icon; the owner picks it from three candidates.
+- Defaults kept: desktop shortcut off, "Start Couch Bonbon now" on, publisher "Couch Bonbon", same-version reinstall
+  allowed as a repair. The `.couch` file type stays in `filetype.rs`; the installer calls the launcher to set or
+  remove it. The zip stays as the portable option.
+- The installer can be built and tested only on Windows (CI and the owner's laptop), not in the Linux build
+  environment. It is unsigned, so SmartScreen warns.
