@@ -14,6 +14,8 @@ pub struct LauncherState {
     pub recent: Vec<RecentGame>,
     /// Package id that had focus last time.
     pub last_focused: Option<String>,
+    /// Folders games were installed from, most recent first (Phase 8, "Add games").
+    pub recent_folders: Vec<std::path::PathBuf>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -88,5 +90,21 @@ mod tests {
         // Unknown keys from a newer launcher are tolerated.
         std::fs::write(&path, "future = 1\nlast_focused = \"q\"\n").unwrap();
         assert_eq!(LauncherState::load(&path).0.last_focused.as_deref(), Some("q"));
+    }
+
+    #[test]
+    fn recent_folders_round_trip_and_old_files_load() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(STATE_FILE);
+        // A file from before Phase 8 has no recent_folders.
+        std::fs::write(&path, "last_focused = \"q\"\n[[recent]]\nid = \"q\"\nplayed_at = 1\n").unwrap();
+        let (old, warning) = LauncherState::load(&path);
+        assert!(warning.is_none());
+        assert!(old.recent_folders.is_empty());
+        assert_eq!(old.recent.len(), 1);
+        let mut s = old;
+        s.recent_folders.push(std::path::PathBuf::from("/media/usb/games"));
+        s.save(&path).unwrap();
+        assert_eq!(LauncherState::load(&path).0, s);
     }
 }

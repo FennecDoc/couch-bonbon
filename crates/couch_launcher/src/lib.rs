@@ -5,6 +5,7 @@
 //! dependency and are tested on their own; [`app`] is the Bevy front end.
 
 pub mod app;
+pub mod browse;
 pub mod checks;
 pub mod crash;
 pub mod install;

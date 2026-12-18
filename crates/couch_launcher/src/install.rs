@@ -134,6 +134,18 @@ pub fn assess(path: &Path, roots: &ScanRoots, limits: &Limits) -> Candidate {
 
 /// [`assess`] against `contract` (tests use other versions).
 pub fn assess_for(path: &Path, roots: &ScanRoots, contract: &Version, limits: &Limits) -> Candidate {
+    assess_with(path, roots, &registry::scan_all_for(roots, contract), contract, limits)
+}
+
+/// [`assess`] with the library already scanned (`all` from [`registry::scan_all`]), so a
+/// folder of many files reads the library once.
+pub fn assess_with(
+    path: &Path,
+    roots: &ScanRoots,
+    all: &[GameEntry],
+    contract: &Version,
+    limits: &Limits,
+) -> Candidate {
     let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mut c = Candidate {
@@ -156,12 +168,18 @@ pub fn assess_for(path: &Path, roots: &ScanRoots, contract: &Version, limits: &L
     c.id = Some(m.package.id.clone());
     c.title = m.package.name.clone();
     c.version = Some(m.package.version.clone());
-    c.verdict = verdict(path, &summary, roots, contract);
+    c.verdict = verdict(path, &summary, roots, all, contract);
     c.summary = Some(summary);
     c
 }
 
-fn verdict(path: &Path, summary: &Summary, roots: &ScanRoots, contract: &Version) -> Result<Offer, Blocked> {
+fn verdict(
+    path: &Path,
+    summary: &Summary,
+    roots: &ScanRoots,
+    all: &[GameEntry],
+    contract: &Version,
+) -> Result<Offer, Blocked> {
     if is_inside_library(path, roots) {
         return Err(Blocked::AlreadyInLibrary);
     }
@@ -177,8 +195,8 @@ fn verdict(path: &Path, summary: &Summary, roots: &ScanRoots, contract: &Version
     }
     let id = &m.package.id;
     let version = &m.package.version;
-    let copies: Vec<GameEntry> = registry::scan_all_for(roots, contract).into_iter().filter(|e| &e.id == id).collect();
-    if let Some(v) = copies.iter().filter(|e| e.source == Source::Bundled).filter_map(copy_version).max()
+    let copies: Vec<&GameEntry> = all.iter().filter(|e| &e.id == id).collect();
+    if let Some(v) = copies.iter().filter(|e| e.source == Source::Bundled).filter_map(|e| copy_version(e)).max()
         && &v >= version
     {
         return Err(Blocked::Bundled { version: v });
@@ -191,12 +209,12 @@ fn verdict(path: &Path, summary: &Summary, roots: &ScanRoots, contract: &Version
         return Err(Blocked::DeveloperCopy { dir: dev.dir.clone() });
     }
     let installed =
-        copies.iter().filter(|e| e.source == Source::User && e.archive.is_some()).filter_map(copy_version).max();
+        copies.iter().filter(|e| e.source == Source::User && e.archive.is_some()).filter_map(|e| copy_version(e)).max();
     match installed {
         Some(v) if &v > version => Err(Blocked::Older { installed: v }),
         Some(v) if &v == version => Ok(Offer::Reinstall),
         Some(v) => Ok(Offer::Update { from: v }),
-        None => match copies.iter().filter_map(copy_version).max() {
+        None => match copies.iter().filter_map(|e| copy_version(e)).max() {
             // Only a lower bundled or developer copy: installing replaces it in the library.
             Some(from) => Ok(Offer::Update { from }),
             None => Ok(Offer::New),

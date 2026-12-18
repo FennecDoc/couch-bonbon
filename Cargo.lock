@@ -2413,6 +2413,7 @@ dependencies = [
  "couch_archive",
  "couch_contract",
  "couch_core",
+ "directories",
  "semver",
  "serde",
  "tempfile",
