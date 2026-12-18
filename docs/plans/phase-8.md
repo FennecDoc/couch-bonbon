@@ -74,6 +74,17 @@ Most of the new work is screens.
       are listed ("and 120 more", with a note to use a smaller folder).
     - **Nothing is searched automatically.** A folder is read only when the player opens it, on a background thread
       ("Opening Drive Z:…", `<Back>` leaves without waiting), so a slow network drive never blocks the screen.
+    - **Places are built off the UI thread too:** checking which drive letters exist is itself disk and network I/O
+      (a disconnected network drive can block for seconds). Recent folders, Downloads and Desktop show at once;
+      drives fill in as they answer. A: and B: are skipped.
+    - **One short-lived thread per folder opened**, tagged with a request number; a result whose number is stale is
+      dropped. So a stuck drive never holds up the next folder. Each file's details (`inspect`) are read on that same
+      thread under the same rule, so leaving a folder of large files on a slow stick is instant too.
+    - **Hidden and system folders** are left out by their file attributes on Windows (`MetadataExt::file_attributes`,
+      std) and by a leading dot on Linux.
+    - **Long lists:** the UI kit has no vertical scrolling list yet (the library rows scroll sideways only). Step 3
+      adds one to `couch_core`: it draws only the rows that fit and moves its window with the focus, so 500 entries
+      cost no more than 12.
     - The packages folder, `games/` and the unpack cache can be browsed but their files are marked "Already in your
       library" (not offered).
     - A folder with no `.couch` files and no subfolders says "No game files here".
@@ -97,8 +108,10 @@ Most of the new work is screens.
     folder at <path>; remove it there". Neither is deleted by the launcher.
   - After removing, if another copy with the same id remains (e.g. a bundled older version), it appears in its place.
 
-- **D. Drag and drop (mouse bonus).** Dropping a `.couch` file on the launcher window opens the Add games screen with
-  that file first and selected. Dropping a folder looks in that folder too. Uses Bevy's `FileDragAndDrop`.
+- **D. Drag and drop (mouse bonus).** Dropping a `.couch` file on the launcher window goes straight to that file's
+  install confirmation. Dropping a folder opens the browser at that folder. Uses Bevy's `FileDragAndDrop`.
+  **Recent folders** remember the folder a game was actually installed from, whichever way it was chosen (browser,
+  drop or double-click).
 
 - **E. Double-click a `.couch` file (Windows; a separate yes/no for the owner, built last).**
   - **Never installs by itself:** a double-clicked file, `--install <path>` and anything in the inbox only ever open
@@ -110,7 +123,8 @@ Most of the new work is screens.
     (Windows only, safe API; no new `unsafe`).
   - **One launcher at a time:** the running launcher holds a lock on `<data>/launcher.lock` (`File::try_lock`, std).
     A second launcher started with `--install <path>` finds the lock taken, writes the path into `<data>/inbox/`, and
-    exits. The running launcher checks the inbox about twice a second and opens the Add games screen with that file.
+    exits. The running launcher checks the inbox about twice a second and goes straight to that file's install
+    confirmation.
     The lock is released by the OS if the launcher crashes, so it can't go stale. A second plain start just exits
     (logged).
   - **While a game is running** the request waits in the inbox and opens when the player returns to the library.
@@ -127,7 +141,9 @@ Most of the new work is screens.
   - Folder browser (no Bevy): Places list (recent folders first, missing ones dropped, at most 5); a folder lists
     subfolders then `.couch` files in any letter case; hidden folders left out; the 500-entry limit; up one level
     stops at Places; an unreadable folder shows a message instead of failing; files in the packages folder are
-    marked "Already in your library".
+    marked "Already in your library"; a listing that never returns doesn't block the next open or `<Back>`; a stale
+    result is dropped; Recent folders load from an old `launcher.toml` without the field (serde default) and missing
+    folders are dropped.
   - Remove: deletes every same-id archive in the packages folder, **and its index entries and unpacked folders**
     (checked without the unpack worker running); refuses bundled and folder packages; "Recently played" updated;
     saves untouched.
@@ -155,9 +171,7 @@ Not verifiable here: Windows Explorer double-click, the taskbar flash, and real 
 2. **No downgrades:** an older version than the installed one is shown but not offered. Remove first to go back.
 3. **Saves are always kept** on Remove. Deleting saves is not offered this phase.
 4. **The original file is left where it was** (not moved or deleted after installing).
-5. **Double-click (E) needs its own yes.** It writes a file-type entry to the registry for the current user on first
-   start, makes the launcher single-instance, and is the one part that can't be checked here. If approved: On by
-   default, with a Settings row to turn it off. If not: A–D are built and E moves to a later phase.
+5. **Double-click (E): approved.** On by default for the current Windows user, with a Settings row to turn it off.
 
 ## Design notes
 - **Screens:** the Add games screen is a full-screen layer like the library, using the existing focus ring,
@@ -190,7 +204,7 @@ Not verifiable here: Windows Explorer double-click, the taskbar flash, and real 
 ## Build order
 1. Install step (A) with tests.
 2. Folder browser model (Places, listing, up/down) with tests.
-3. Add games screen and tile (B), with headless flow tests and screenshots.
+3. Vertical list in `couch_core`, then the Add games screen and tile (B), with headless flow tests and screenshots.
 4. Game options and Remove (C), with tests and screenshots.
 5. Drag and drop (D).
 6. Double-click and the one-launcher lock (E), with the Windows CI test.
@@ -215,3 +229,7 @@ Not verifiable here: Windows Explorer double-click, the taskbar flash, and real 
 - Smaller: a "developer folder in use" status; Remove deletes every same-id archive; double-click and the inbox only
   open the confirmation; double-click is a separate yes from the owner; the launcher library has no headless harness
   yet, so building one is part of the work.
+- Second review, of the folder browser (owner's change at approval): Places are built off the UI thread (probing drive
+  letters can block); one short-lived thread per folder opened with stale results dropped; D and E go straight to the
+  file's confirmation, a dropped folder opens the browser there; Windows hidden/system folders by attribute; the UI kit
+  needs a vertical list (step 3); Recent folders load from an old `launcher.toml`.
