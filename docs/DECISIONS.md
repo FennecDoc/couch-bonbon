@@ -251,3 +251,16 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - Defaults kept: no downgrades; saves are always kept on Remove; the original file is never moved or deleted; a
   double-clicked file only opens the confirmation. `.couch` files copied into the packages folder by hand still work
   (D-025).
+
+## D-039 — Phase 8 approved and merged (2026-12-18)
+- The owner asked to merge Phase 8 into main. The merge is a fast-forward to the commit that adds this entry, made only
+  after CI (Linux and Windows) is green on that exact commit. Commit 03f60b7 was green (run 50264276119).
+- Merged: the Add games tile and controller folder browser, install with a copy check and progress (updates replace
+  the older version, no downgrades), Game options with Remove (saves kept), drag and drop, and on Windows double-click
+  install through a per-user `.couch` file type with one launcher at a time and a Settings switch (on by default).
+- Deviations are listed in `docs/plans/phase-8.md`: the folder list draws at most 500 rows, cancelling a copy does not
+  ask first, the update arrow is written as "Update from X to Y", and `.couch` files use a generic Explorer icon.
+- The repo was made public the same day so CI runs on free GitHub runners; licence confirmed (D-010). The Windows CI
+  job's limit is 240 minutes, for runs that start without a build cache.
+- Still waiting for the laptop check (`docs/Phase-8-Digest.pdf`): install from Downloads and a USB stick, Explorer
+  double-click with and without the launcher open, Remove, and the Settings switch; plus the Phase 7 checks (D-037).
