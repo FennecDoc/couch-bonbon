@@ -42,6 +42,7 @@ fn main() -> ExitCode {
         Some("check-bundle") => check_bundle(&args[1..]),
         Some("check-imports") => check_imports(&args[1..]),
         Some("release") => release(&args[1..]),
+        Some("installer") => installer(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -60,11 +61,18 @@ const USAGE: &str = "usage:
   cargo xtask bundle [--target <triple>] [--debug]
   cargo xtask check-bundle <bundle_dir>
   cargo xtask check-imports <dir>
-  cargo xtask release [--target <triple>] [--debug]";
+  cargo xtask release [--target <triple>] [--debug]
+  cargo xtask installer [--version <x.y.z>]   (Windows, after release; needs Inno Setup 6)";
 
 /// Apps that are game packages (have `package/manifest.toml`), in library order.
 const GAMES: &[&str] = &["bonbon_rover", "comfort_lab", "firefly_meadow"];
 const LAUNCHER: &str = "couch_launcher";
+/// Licence files shipped in `licences/` of the bundle, as (workspace path, name there).
+const LICENCES: &[(&str, &str)] = &[
+    ("LICENSE-MIT", "LICENSE-MIT.txt"),
+    ("LICENSE-APACHE", "LICENSE-APACHE.txt"),
+    ("crates/couch_core/assets/fonts/OFL.txt", "Atkinson-Hyperlegible-OFL.txt"),
+];
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
@@ -196,6 +204,11 @@ fn bundle(args: &[String]) -> Result<()> {
         copy_dir(&root.join("dist").join("packages").join(game), &out.join("games").join(game))?;
     }
     fs::write(out.join("README.txt"), readme_txt(&exe_name).replace('\n', "\r\n")).map_err(|e| e.to_string())?;
+    // The code's licences, and the font's (the OFL asks for it to travel with the font).
+    fs::create_dir_all(out.join("licences")).map_err(|e| e.to_string())?;
+    for (from, to) in LICENCES {
+        fs::copy(root.join(from), out.join("licences").join(to)).map_err(|e| format!("{from}: {e}"))?;
+    }
     let mut files = Vec::new();
     files_under(&out, &mut files);
     let bytes: u64 = files.iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
@@ -427,6 +440,59 @@ fn release(args: &[String]) -> Result<()> {
     }
     println!("release -> {} ({:.1} MB)", out.display(), bytes as f64 / 1e6);
     Ok(())
+}
+
+/// Build the Windows installer from `dist/couch_bonbon` (made by `release`) with Inno Setup's
+/// compiler, ISCC. `--version` overrides the launcher's version (the CI install test builds a
+/// "newer" installer this way).
+fn installer(args: &[String]) -> Result<()> {
+    if !cfg!(windows) {
+        println!("the installer is Windows-only (Inno Setup); nothing to do here");
+        return Ok(());
+    }
+    let root = workspace_root();
+    let source = root.join("dist").join("couch_bonbon");
+    if !source.join(format!("{LAUNCHER}.exe")).is_file() {
+        return Err(format!("{} has no {LAUNCHER}.exe: run `cargo xtask release` first", source.display()));
+    }
+    let version = match flag_value(args, "--version") {
+        Some(v) => v,
+        None => crate_version(LAUNCHER)?,
+    };
+    let iscc = find_iscc().ok_or("Inno Setup 6's ISCC.exe not found (set ISCC, or install Inno Setup 6)")?;
+    let out_dir = root.join("dist");
+    let mut cmd = Command::new(&iscc);
+    cmd.current_dir(&root)
+        .arg("/Q")
+        .arg(format!("/DAppVersion={version}"))
+        .arg(format!("/DSourceDir={}", source.display()))
+        .arg(format!("/DOutputDir={}", out_dir.display()))
+        .arg(format!("/DIconFile={}", root.join("crates/couch_launcher/assets/icon/couch_bonbon.ico").display()))
+        .arg(root.join("installer").join("couch_bonbon.iss"));
+    run(&mut cmd)?;
+    let exe = out_dir.join(format!("couch-bonbon-setup-{version}-windows-x64.exe"));
+    let len = exe.metadata().map_err(|e| format!("{}: {e}", exe.display()))?.len();
+    println!("installer -> {} ({:.1} MB)", exe.display(), len as f64 / 1e6);
+    Ok(())
+}
+
+/// `ISCC` from the environment, then the usual install folders, then PATH.
+fn find_iscc() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("ISCC").map(PathBuf::from).filter(|p| p.is_file()) {
+        return Some(p);
+    }
+    let mut candidates = Vec::new();
+    for var in ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"] {
+        if let Some(base) = std::env::var_os(var) {
+            let base = PathBuf::from(base);
+            candidates.push(base.join("Inno Setup 6").join("ISCC.exe"));
+            candidates.push(base.join("Programs").join("Inno Setup 6").join("ISCC.exe"));
+        }
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        candidates.extend(std::env::split_paths(&path).map(|d| d.join("ISCC.exe")));
+    }
+    candidates.into_iter().find(|p| p.is_file())
 }
 
 fn self_check(args: &[String]) -> Result<()> {

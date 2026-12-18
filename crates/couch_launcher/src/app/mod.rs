@@ -89,6 +89,13 @@ pub fn run() -> AppExit {
     if args.iter().any(|a| a == "--check-launch") {
         std::process::exit(checks::check_launch());
     }
+    // For the installer (Phase 9): set or remove the .couch file type, then exit.
+    if args.iter().any(|a| a == "--register-filetype") {
+        std::process::exit(register_filetype());
+    }
+    if args.iter().any(|a| a == "--unregister-filetype") {
+        std::process::exit(unregister_filetype());
+    }
     // One launcher at a time (Phase 8): a second one hands its file to the first and exits.
     let paths = launcher_paths();
     let install = crate::handoff::install_arg(&args);
@@ -131,6 +138,70 @@ pub fn run() -> AppExit {
     app.insert_resource(Instance(lock));
     app.add_plugins(LauncherPlugin);
     app.run()
+}
+
+/// `--register-filetype`: apply the saved "Open .couch files" setting exactly as a normal
+/// start does (on by default), without opening a window.
+fn register_filetype() -> i32 {
+    let paths = launcher_paths();
+    let (state, warning) = LauncherState::load(&paths.config_dir.join(state::STATE_FILE));
+    if let Some(w) = warning {
+        eprintln!("{w}");
+    }
+    let exe = std::env::current_exe().ok();
+    #[cfg(windows)]
+    {
+        let result = match (&exe, state.open_couch_files) {
+            (Some(exe), true) => crate::filetype::register(crate::filetype::CLASSES, exe).map(|_| "registered"),
+            (None, true) => return fail("could not find this program's own path"),
+            (_, false) => crate::filetype::unregister(crate::filetype::CLASSES).map(|()| "off in Settings; removed"),
+        };
+        match result {
+            Ok(what) => {
+                println!(".couch file type: {what}");
+                0
+            }
+            Err(e) => fail(&format!("could not update the .couch file type: {e}")),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (exe, state);
+        println!(".couch file type: only registered on Windows");
+        0
+    }
+}
+
+/// `--unregister-filetype`: remove the .couch file type if it opens files with this program.
+fn unregister_filetype() -> i32 {
+    #[cfg(windows)]
+    {
+        let Some(exe) = std::env::current_exe().ok() else {
+            return fail("could not find this program's own path");
+        };
+        match crate::filetype::unregister_if_ours(crate::filetype::CLASSES, &exe) {
+            Ok(true) => {
+                println!(".couch file type: removed");
+                0
+            }
+            Ok(false) => {
+                println!(".couch file type: not ours, left alone");
+                0
+            }
+            Err(e) => fail(&format!("could not remove the .couch file type: {e}")),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        println!(".couch file type: only registered on Windows");
+        0
+    }
+}
+
+#[cfg(windows)]
+fn fail(message: &str) -> i32 {
+    eprintln!("{message}");
+    1
 }
 
 fn launcher_paths() -> CouchPaths {

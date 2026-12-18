@@ -68,6 +68,39 @@ jobs:
           Expand-Archive -Path $zip.FullName -DestinationPath $dest -Force
           cargo xtask check-bundle (Join-Path $dest "couch_bonbon")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Phase 9: the Windows installer (Inno Setup 6). Use the runner's copy if it has one,
+      # otherwise a fixed version from Chocolatey (which checks the download's checksum).
+      - name: Inno Setup 6
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --version 6.4.3 -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $iscc)) { Write-Error "ISCC.exe not found at $iscc"; exit 1 }
+          Write-Host "Inno Setup: $((Get-Item $iscc).VersionInfo.ProductVersion)"
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+      # The real installer, and a "newer" one (version 99.0.0) for the update and downgrade checks.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          cargo xtask installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo xtask installer --version 99.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Install, update, refuse a downgrade, uninstall (keeping and removing data), checked step by step.
+      - name: Install test (silent install, update, downgrade, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter 'couch-bonbon-setup-*-windows-x64.exe' | Where-Object Name -notlike '*99.0.0*' | Select-Object -First 1
+          $version = $setup.Name -replace '^couch-bonbon-setup-(.+)-windows-x64\.exe$', '$1'
+          ./installer/test.ps1 -Setup $setup.FullName -Version $version -NewerSetup (Resolve-Path 'dist/couch-bonbon-setup-99.0.0-windows-x64.exe') -NewerVersion 99.0.0
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: installer-logs
+          path: ${{ runner.temp }}/installer-logs/
       - name: Pack Comfort Lab and Firefly Meadow as .couch files (for the .couch test on the laptop)
         run: |
           cargo run -q -p cargo-couch -- couch pack -p comfort_lab --out dist/couch-files
@@ -94,3 +127,9 @@ jobs:
         with:
           name: couch-files
           path: dist/couch-files/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: couch-bonbon-setup-windows-x64
+          path: |
+            dist/couch-bonbon-setup-*-windows-x64.exe
+            !dist/couch-bonbon-setup-99.0.0-windows-x64.exe

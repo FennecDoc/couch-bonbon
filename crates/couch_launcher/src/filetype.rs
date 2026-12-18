@@ -23,6 +23,13 @@ pub fn entries(exe: &Path) -> Vec<(String, String)> {
     ]
 }
 
+/// Whether an open command (as [`entries`] writes it) starts this launcher. Windows paths
+/// are compared without regard to case.
+pub fn command_points_at(command: &str, exe: &Path) -> bool {
+    let ours = entries(exe).pop().map(|(_, v)| v).unwrap_or_default();
+    command.eq_ignore_ascii_case(&ours)
+}
+
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -70,10 +77,23 @@ mod windows {
         }
         Ok(())
     }
+
+    /// Remove the registration only if it opens files with this launcher (the uninstaller:
+    /// a portable copy that registered itself since keeps its registration). Returns whether
+    /// it was removed.
+    pub fn unregister_if_ours(base: &str, exe: &Path) -> io::Result<bool> {
+        let command = classes(base)?
+            .open_subkey(format!(r"{PROG_ID}\shell\open\command"))
+            .and_then(|k| k.get_value::<String, _>(""));
+        match command {
+            Ok(c) if command_points_at(&c, exe) => unregister(base).map(|()| true),
+            _ => Ok(false),
+        }
+    }
 }
 
 #[cfg(windows)]
-pub use windows::{is_registered, register, unregister};
+pub use windows::{is_registered, register, unregister, unregister_if_ours};
 
 /// Make the registration match the setting. Logs and carries on if the registry refuses.
 pub fn sync(on: bool, exe: Option<&Path>) {
@@ -112,6 +132,16 @@ mod tests {
         assert_eq!(command, &format!("\"{}\" --install \"%1\"", exe.display()));
     }
 
+    #[test]
+    fn the_uninstaller_recognises_only_its_own_command() {
+        let exe = Path::new(r"C:\Users\Ann\AppData\Local\Programs\Couch Bonbon\couch_launcher.exe");
+        let ours = entries(exe).pop().unwrap().1;
+        assert!(command_points_at(&ours, exe));
+        assert!(command_points_at(&ours.to_uppercase(), exe), "Windows paths ignore case");
+        let portable = entries(Path::new(r"E:\couch_bonbon\couch_launcher.exe")).pop().unwrap().1;
+        assert!(!command_points_at(&portable, exe));
+    }
+
     /// Real registry, under a throwaway key instead of `Software\Classes`.
     #[cfg(windows)]
     #[test]
@@ -139,6 +169,13 @@ mod tests {
         unregister(&base).unwrap();
         let ext: String = root.open_subkey(EXTENSION_KEY).unwrap().get_value("").unwrap();
         assert_eq!(ext, "Other.App");
+        // The uninstaller removes only its own registration.
+        register(&base, a).unwrap();
+        assert!(!unregister_if_ours(&base, b).unwrap(), "a portable copy's registration is left alone");
+        assert!(is_registered(&base, a));
+        assert!(unregister_if_ours(&base, a).unwrap());
+        assert!(!is_registered(&base, a));
+        assert!(!unregister_if_ours(&base, a).unwrap(), "nothing left to remove");
         let _ = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
             .delete_subkey_all(format!(r"Software\CouchBonbonTest\{}", std::process::id()));
     }

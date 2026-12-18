@@ -15,7 +15,8 @@ What exists already, and is reused unchanged:
   folders, never in the program folder:
   - `%APPDATA%\couch_bonbon\`: `config\` (settings, `launcher.toml`), `saves\`, `packages\` (installed `.couch`
     games), `logs\`, the Phase 8 `inbox\` and `launcher.lock`;
-  - `%LOCALAPPDATA%\couch_bonbon\cache\`: `unpacked\` (the unpacked copies of installed games).
+  - `%LOCALAPPDATA%\couch_bonbon\`: `unpacked\` (the unpacked copies of installed games; in the portable layout this
+    is `cache\unpacked\` under `COUCH_BONBON_HOME`).
 
   The program folder holds only the launcher and the three bundled games in `games\`. So an update can replace it
   outright, and uninstalling it never touches saves. **The portable zip uses the same two folders** unless
@@ -130,10 +131,11 @@ CI, **[laptop]** only by you, because it needs a person, a real desktop or a vis
      the `.couch` keys point at the installed exe.
   2. `couch_launcher.exe --self-check` from the installed folder finds the three games; `--check-launch` starts them.
   3. Put a marker file in each data folder: `config\`, `saves\`, `packages\`, `logs\` and
-     `%LOCALAPPDATA%\couch_bonbon\cache\unpacked\`. Turn the "Open .couch files" setting off in `launcher.toml`.
-  4. Install again with a higher test version (built with `/DTestVersion`, with one bundled game left out). Check:
-     the program updated, every marker untouched, the left-out game gone, and the `.couch` type **not** registered
-     (the setting was off). Turn the setting back on.
+     `%LOCALAPPDATA%\couch_bonbon\unpacked\`. Turn the "Open .couch files" setting off in `launcher.toml`.
+  4. Put an extra folder in the installed `games\` (standing in for a game dropped from a new version), then install
+     a higher test version (`cargo xtask installer --version 99.0.0`). Check: the program updated, every marker
+     untouched, the extra game gone, and the `.couch` type **not** registered (the setting was off). Turn the
+     setting back on.
   5. Run the lower-version installer. Check: it refuses (non-zero exit code) and changes nothing.
   6. Hold the launcher's exe open (a PowerShell file handle) and run the silent uninstall. Check: it refuses and
      nothing is removed. Release the handle.
