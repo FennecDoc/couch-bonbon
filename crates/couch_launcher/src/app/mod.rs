@@ -20,6 +20,7 @@ pub mod handover;
 pub mod library;
 #[cfg(test)]
 pub(crate) mod testkit;
+pub mod window_icon;
 
 /// The games found on disk.
 #[derive(Resource, Debug)]
@@ -179,6 +180,7 @@ impl Plugin for LauncherPlugin {
                 controller_hint::ControllerHintPlugin,
                 calm::CalmPlugin,
                 add_games::AddGamesPlugin,
+                window_icon::WindowIconPlugin,
             ))
             .add_systems(Startup, |mut commands: Commands| {
                 // Flat UI gains nothing from multisampling (Phase 7: less GPU work).

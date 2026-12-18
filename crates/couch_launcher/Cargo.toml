@@ -17,10 +17,16 @@ serde.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 directories.workspace = true
+# Window icon only; the same winit Bevy already uses (features come from Bevy).
+winit = { version = "0.30", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # .couch file type for the current user (Phase 8, double-click).
 winreg = "0.56"
+
+[build-dependencies]
+# Embeds the icon in the Windows exe (build.rs; only when the target is Windows).
+winresource = "0.1"
 
 [dev-dependencies]
 tempfile.workspace = true

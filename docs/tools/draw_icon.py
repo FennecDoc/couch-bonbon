@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draw the Couch Bonbon icon (our own drawing, D-010).
 
-    python3 tools/icon/draw_icon.py <candidate a|b|c> <out.png> [size]
+    python3 docs/tools/draw_icon.py --chosen <dir>       # couch_bonbon.ico + couch_bonbon.png
+    python3 docs/tools/draw_icon.py <candidate> <out.png> [size]
 
 Each candidate is drawn at 8x the size and scaled down, so edges are smooth.
 Colours are the launcher's theme (`couch_core/src/ui.rs`).
@@ -60,6 +61,17 @@ def draw_b(d, s):
     candy(d, s * 0.5, s * 0.40, s * 0.20, s * 0.14, s, body=PINK, wrap=(196, 64, 98), stripe=CREAM)
 
 
+def draw_b_small(d, s):
+    """B for 16-24 px: the same sofa and sweet, fewer and bolder shapes."""
+    tile(d, s)
+    a = AMBER
+    d.rounded_rectangle([s * 0.20, s * 0.40, s * 0.80, s * 0.62], radius=s * 0.05, fill=a)
+    d.rounded_rectangle([s * 0.10, s * 0.54, s * 0.90, s * 0.80], radius=s * 0.06, fill=a)
+    d.rounded_rectangle([s * 0.10, s * 0.46, s * 0.26, s * 0.80], radius=s * 0.06, fill=AMBER_DARK)
+    d.rounded_rectangle([s * 0.74, s * 0.46, s * 0.90, s * 0.80], radius=s * 0.06, fill=AMBER_DARK)
+    d.ellipse([s * 0.36, s * 0.24, s * 0.64, s * 0.48], fill=PINK)
+
+
 def draw_c(d, s):
     """C: a round peppermint-style sweet filling an amber tile."""
     tile(d, s, fill=AMBER, edge=AMBER_DARK)
@@ -73,7 +85,12 @@ def draw_c(d, s):
     d.ellipse([cx - q, cy - q, cx + q, cy + q], fill=CREAM)
 
 
-DRAW = {"a": draw_a, "b": draw_b, "c": draw_c}
+DRAW = {"a": draw_a, "b": draw_b, "b_small": draw_b_small, "c": draw_c}
+
+# The chosen icon (owner, 18 December 2026): B, with the simpler drawing below 32 px.
+CHOSEN = "b"
+SMALL_BELOW = 32
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 
 def render(candidate, size):
@@ -83,7 +100,23 @@ def render(candidate, size):
     return img.resize((size, size), Image.LANCZOS)
 
 
+def chosen(size):
+    return render(CHOSEN + "_small" if size < SMALL_BELOW and CHOSEN + "_small" in DRAW else CHOSEN, size)
+
+
+def write_ico(path):
+    """One drawing per size (not one image scaled), so the small sizes stay sharp."""
+    imgs = [chosen(sz) for sz in ICO_SIZES]
+    imgs[-1].save(path, format="ICO", sizes=[(sz, sz) for sz in ICO_SIZES], append_images=imgs[:-1])
+
+
 if __name__ == "__main__":
-    cand, out = sys.argv[1], sys.argv[2]
-    size = int(sys.argv[3]) if len(sys.argv) > 3 else 256
-    render(cand, size).save(out)
+    if sys.argv[1] == "--chosen":
+        # python3 docs/tools/draw_icon.py --chosen <dir>: couch_bonbon.ico and couch_bonbon.png (256 px)
+        out = sys.argv[2]
+        write_ico(f"{out}/couch_bonbon.ico")
+        chosen(256).save(f"{out}/couch_bonbon.png")
+    else:
+        cand, out = sys.argv[1], sys.argv[2]
+        size = int(sys.argv[3]) if len(sys.argv) > 3 else 256
+        render(cand, size).save(out)

@@ -80,9 +80,9 @@ CI, **[laptop]** only by you, because it needs a person, a real desktop or a vis
 ### A. Icon
 - **Design:** our own drawing, made in code like the rest of the art (D-010): a rounded square in the launcher's
   colours with a simple "bonbon" (a wrapped sweet) mark, readable at 16×16. **I'll show you three candidates rendered
-  at real sizes on a mock taskbar and Explorer list; you pick one.** A small script (`tools/icon/`) draws it, so it can
+  at real sizes on a mock taskbar and Explorer list; you pick one.** A small script (`docs/tools/draw_icon.py`) draws it, so it can
   be changed later.
-- **Files:** `assets/icon/couch_bonbon.ico` (16, 24, 32, 48, 64, 128, 256 px) and a 256 px PNG.
+- **Files:** `crates/couch_launcher/assets/icon/couch_bonbon.ico` (16 to 256 px; a simpler drawing below 32 px) and a 256 px PNG.
 - **On the exe:** a `build.rs` in `couch_launcher` embeds the `.ico` when the **target** is Windows
   (`CARGO_CFG_TARGET_OS`, not `cfg!(windows)`, because `build.rs` runs on the build machine), using the `winresource`
   crate. If no resource compiler is found (for example the `x86_64-pc-windows-gnu` lint check in this build
