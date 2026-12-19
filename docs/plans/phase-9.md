@@ -54,7 +54,7 @@ What exists already, and is reused unchanged:
   a file handle. The test now fails if the launcher can't start there. The prompt itself, in a normal install, stays
   on the laptop list.
 - **Inno Setup version in CI:** the runner image already has Inno Setup 6, so CI uses it; the pinned 6.4.3 from
-  Chocolatey (checksum checked by Chocolatey) is only the fallback. The runner's version isn't pinned, only printed
+  Chocolatey (checksum checked by Chocolatey) is only the fallback. The runner's version (6.7.1 on 18 December) isn't pinned, only printed
   (`ISCC.exe` itself reports 0.0.0.0, so CI reads Inno's own installed-apps entry).
 - **`README.txt`** is the same file in the zip and in the install folder, so it describes both ways rather than
   calling itself "portable".
