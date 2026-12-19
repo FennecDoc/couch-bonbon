@@ -275,3 +275,18 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   remove it. The zip stays as the portable option.
 - The installer can be built and tested only on Windows (CI and the owner's laptop), not in the Linux build
   environment. It is unsigned, so SmartScreen warns.
+
+## D-041 — Phase 9 approved and merged (2026-12-19)
+- The owner asked to merge Phase 9 into main. The merge is a fast-forward to the commit that adds this entry, made only
+  after CI (Linux and Windows) is green on that exact commit. Commit a136292 was green with the full install test (run
+  50323766671).
+- Merged: Couch Bonbon's icon (B, a sofa with a sweet; a simpler drawing below 32 px) on the launcher exe, its window,
+  the Start menu, Installed apps, the installer and `.couch` files; a per-user Inno Setup installer (no admin password,
+  Start menu, Installed apps entry, updates and same-version repairs that keep your data, downgrades refused, uninstall
+  refused while Couch Bonbon runs, "remove your data?" defaulting to No, `/REMOVEDATA` for silent runs); the launcher
+  flags `--register-filetype` / `--unregister-filetype`; `cargo xtask installer`; and an eight-step install test in
+  Windows CI. The zip stays as the portable option.
+- Deviations are listed in `docs/plans/phase-9.md`: CI uses the runner's Inno Setup (6.7.1) with a pinned fallback,
+  `README.txt` describes both the zip and the installer, and every build is still version 0.1.0.
+- Still waiting for the laptop check (`docs/Phase-9-Digest.pdf`, page 2): the installer's pages, the icon on a real
+  desktop, the "close it first" prompt, the uninstall question and SmartScreen; plus the Phase 7 and 8 checks.

@@ -1,6 +1,6 @@
 # Phase 9 Plan — Installing Couch Bonbon Itself
 
-**Approved by the owner on 18 December 2026, with Inno Setup and the listed defaults (D-040).**
+**Approved by the owner on 18 December 2026, with Inno Setup and the listed defaults (D-040). Built, approved and merged on 19 December 2026 (D-041).**
 
 Branch: `phase-9/installer`. Comes from the owner (December 2026). Phase 8 made games install like a finished product,
 with a double-click. **Couch Bonbon itself is still a zip** that you unpack, keep together and start from inside its
