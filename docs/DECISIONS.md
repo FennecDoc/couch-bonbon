@@ -40,7 +40,7 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
 - Built in Phase 2 alongside the first game.
 
 ## D-010 Art, glyphs & licensing
-- No trademarked console glyph art. Button prompts are a CC0 icon pack or drawn procedurally. Game art is CC0 or procedural. Fonts are OFL.
+- No trademarked console glyph art. Button prompts are a CC0 icon pack or drawn procedurally. Game art is CC0, procedural, or original art made for the game (D-042). Fonts are OFL.
 - Repo licence: **MIT OR Apache-2.0** (Rust ecosystem convention). Confirmed by the owner on 2026-12-18, when the repo was made public (so CI runs on free GitHub runners); `LICENSE-MIT` and `LICENSE-APACHE` added, copyright "The Couch Bonbon Contributors".
 
 ## D-011 Naming
@@ -290,3 +290,9 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   `README.txt` describes both the zip and the installer, and every build is still version 0.1.0.
 - Still waiting for the laptop check (`docs/Phase-9-Digest.pdf`, page 2): the installer's pages, the icon on a real
   desktop, the "close it first" prompt, the uninstall question and SmartScreen; plus the Phase 7 and 8 checks.
+
+## D-042 — Original art allowed in games (2026-12-24)
+- The owner widened the art rule in D-010: game art may be CC0, procedural, **or original art made for the game**, such as
+  models and textures built in Blender. Before this, only the first two were allowed.
+- Why: games with modelled, animated characters need art that can't be drawn in code.
+- Unchanged: no trademarked console art, fonts are OFL, and art taken from elsewhere must be CC0.
