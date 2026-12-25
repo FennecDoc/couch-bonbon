@@ -61,6 +61,18 @@ this version of Couch Bonbon can run it. It exits non-zero if any check fails.
 `cargo couch unpack <file.couch> <folder>` unpacks a file with the same safety checks the
 launcher uses.
 
+## The "A Bonbon Game" opening
+
+A game built on `couch_core` can open with our four-second splash:
+
+```rust
+let mut app = couch_app(CouchAppConfig::new("My Game").with_assets(&assets()).with_splash());
+```
+
+The game loads underneath while it plays. Any button skips it, and that press never reaches the
+game. It follows the volume and night-dimming settings. Start title music with the run condition
+`splash_over` (it is also true in a game without the splash). See `docs/brand/README.md`.
+
 ## Archive rules
 
 The launcher refuses an archive (and shows it greyed out with the reason) unless:

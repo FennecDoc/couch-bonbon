@@ -7,6 +7,7 @@ A Rust + Bevy game runtime and 10-foot launcher for playing self-contained games
 - Phase plans: [`docs/plans/`](docs/plans/)
 - Package manifest reference: [`docs/MANIFEST.md`](docs/MANIFEST.md)
 - Phase 1 digest: [`docs/Phase-1-Digest.pdf`](docs/Phase-1-Digest.pdf) · Phase 1 + 2 test guide: [`docs/Phase-2-Digest.pdf`](docs/Phase-2-Digest.pdf) · Phases 1–3 test guide: [`docs/Phase-3-Digest.pdf`](docs/Phase-3-Digest.pdf) · Phases 1–4 test guide: [`docs/Phase-4-Digest.pdf`](docs/Phase-4-Digest.pdf) · Phases 1–5 test guide: [`docs/Phase-5-Digest.pdf`](docs/Phase-5-Digest.pdf)
+- Logo, icon and the "A Bonbon Game" opening: [`docs/brand/`](docs/brand/README.md)
 - Making `.couch` game files: [`docs/PACKAGING.md`](docs/PACKAGING.md)
 
 ## Workspace
@@ -189,6 +190,7 @@ Debug builds only: `COUCH_FAKE_PADS=playstation,nintendo` connects simulated con
 shorten rounds; `FIREFLY_PHOTO=1` hides Firefly Meadow's UI (package art);
 `COUCH_LIFELINE_SIMULATE=1` (via `COUCH_CHILD_ENV`) simulates the close-from-controller hold in a
 launched game. `comfort_lab --freeze-test[=hold]` freezes on purpose (all builds).
+`COUCH_SPLASH_AT=3` holds the opening at 3 s. `COUCH_NO_SPLASH=1` leaves the opening out (all builds).
 The launcher removes these variables before starting a game; in debug builds
 `COUCH_CHILD_ENV="COUCH_AUTOSHOT=g.png|COUCH_AUTOSHOT_SECS=40"` passes chosen ones through.
 `COUCH_UNPACK_DELAY_SECS=20` holds new `.couch` files at "Getting ready…" for that long.
@@ -204,3 +206,5 @@ COUCH_AUTOSHOT=shot.png COUCH_AUTOSHOT_FRAME=240 xvfb-run -a -s "-screen 0 1920x
 ## Licences
 Code licence: MIT OR Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
 Bundled font: Atkinson Hyperlegible, SIL Open Font License 1.1 (`crates/couch_core/assets/fonts/`).
+The words "A Bonbon Game" and "Couch Bonbon" are drawn with Bagel Fat One, also OFL 1.1; the pictures
+ship, the font does not (`docs/brand/source/BagelFatOne-OFL.txt`).

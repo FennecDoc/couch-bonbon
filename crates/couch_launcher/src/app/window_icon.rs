@@ -10,7 +10,7 @@ use bevy::{
     winit::WINIT_WINDOWS,
 };
 
-/// Drawn by `docs/tools/draw_icon.py --chosen` (256 px).
+/// The logo (D-043), drawn by `docs/brand/source/build.js` (256 px).
 const ICON_PNG: &[u8] = include_bytes!("../../assets/icon/couch_bonbon.png");
 
 pub struct WindowIconPlugin;

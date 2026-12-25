@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-376 -376 752 752"><defs>
+<linearGradient id="gBack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7AE3C"/><stop offset="1" stop-color="#E08F22"/></linearGradient>
+<linearGradient id="gSeat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD06E"/><stop offset="1" stop-color="#F7AE3C"/></linearGradient>
+<linearGradient id="gArm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD06E"/><stop offset=".45" stop-color="#F7AE3C"/><stop offset="1" stop-color="#E08F22"/></linearGradient>
+<radialGradient id="gSweet" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#FF86A6"/><stop offset=".55" stop-color="#EE5F85"/><stop offset="1" stop-color="#C93B66"/></radialGradient>
+<linearGradient id="gFan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF86A6"/><stop offset="1" stop-color="#C93B66"/></linearGradient>
+<radialGradient id="mSweet" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#8CEBD6"/><stop offset=".55" stop-color="#3FC3AC"/><stop offset="1" stop-color="#218F80"/></radialGradient><linearGradient id="mFan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8CEBD6"/><stop offset="1" stop-color="#218F80"/></linearGradient></defs><clipPath id="tl"><rect x="-352" y="-352" width="704" height="704" rx="150"/></clipPath><rect x="-376" y="-376" width="752" height="752" rx="172" fill="#333B52"/><rect x="-352" y="-352" width="704" height="704" rx="150" fill="#181B26"/><g clip-path="url(#tl)"><g transform="translate(-128,-20) scale(2.05)"><g fill="#7A4322"><path d="M-196,140 h34 l-7,32 h-20Z"/><path d="M196,140 h-34 l7,32 h20Z"/></g>
+  <path d="M-204,120 V-62 C-204,-112 -176,-128 -132,-129 Q-66,-133 -4,-124.56 L4,-124.56 Q66,-133 132,-129 C176,-128 204,-112 204,-62 V120Z" fill="url(#gBack)"/>
+  <g transform="translate(98,-34) rotate(-56) scale(1.12)"><g transform="scale(1,1)"><path d="M64,-13 C84,-14 100,-40 118,-50 Q140,-43 129,-22.5 Q147,-10 131,0 Q147,10 129,22.5 Q140,43 118,50 C100,40 84,14 64,13Z" fill="url(#gFan)"/>
+  </g><clipPath id="Ltps"><path d="M-78,0 C-78,-46 -44,-62 0,-62 C44,-62 78,-46 78,0 C78,46 44,62 0,62 C-44,62 -78,46 -78,0Z"/></clipPath>
+ <g clip-path="url(#Ltps)"><circle r="84" fill="url(#gSweet)" transform="rotate(56)"/><g fill="none" stroke="#FFF5E3" stroke-width="24"><path d="M-46,74 C-40,24 -16,-14 2,-76"/><path d="M4,76 C10,26 36,-12 52,-74"/></g>
+ </g>
+ </g><g transform="translate(-14,0) rotate(-24) scale(1.02)"><g transform="translate(-60,0) scale(1) translate(60,0)"><g transform="scale(-1,1)"><path d="M64,-13 C84,-14 100,-40 118,-50 Q140,-43 129,-22.5 Q147,-10 131,0 Q147,10 129,22.5 Q140,43 118,50 C100,40 84,14 64,13Z" fill="url(#mFan)"/>
+  </g></g><g transform="scale(1,1)"><path d="M64,-13 C84,-14 100,-40 118,-50 Q140,-43 129,-22.5 Q147,-10 131,0 Q147,10 129,22.5 Q140,43 118,50 C100,40 84,14 64,13Z" fill="url(#mFan)"/>
+  </g><clipPath id="Ltms"><path d="M-78,0 C-78,-46 -44,-62 0,-62 C44,-62 78,-46 78,0 C78,46 44,62 0,62 C-44,62 -78,46 -78,0Z"/></clipPath>
+ <g clip-path="url(#Ltms)"><circle r="84" fill="url(#mSweet)" transform="rotate(24)"/><g fill="none" stroke="#FFF5E3" stroke-width="24"><path d="M-46,74 C-40,24 -16,-14 2,-76"/><path d="M4,76 C10,26 36,-12 52,-74"/></g>
+ </g>
+ </g><rect x="-200" y="96" width="400" height="54" rx="10" fill="#E08F22"/>
+  
+  <path d="M-198,64 Q-198,48 -182,48 C-74,46.6 -46,62 46,62 C118.60000000000001,62 141.04,46.6 182,48 Q198,48 198,64 V96 Q198,108 184,108 H-184 Q-198,108 -198,96Z" fill="url(#gSeat)"/>
+  
+  <g transform="scale(-1,1) rotate(0,220,150)"><path d="M178,150 V12 C178,-26 200,-42 228,-42 C258,-42 278,-24 278,10 V124 Q278,150 252,150Z" fill="url(#gArm)"/></g><g transform="scale(1,1) rotate(0,220,150)"><path d="M178,150 V12 C178,-26 200,-42 228,-42 C258,-42 278,-24 278,10 V124 Q278,150 252,150Z" fill="url(#gArm)"/></g></g></g></svg>

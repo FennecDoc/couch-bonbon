@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draw the Couch Bonbon icon (our own drawing, D-010).
+"""The first Couch Bonbon icon and its candidates (our own drawing, D-010).
 
-    python3 docs/tools/draw_icon.py --chosen <dir>       # couch_bonbon.ico + couch_bonbon.png
+Kept as a record: since D-043 the icon comes from the logo in `docs/brand/`.
+
     python3 docs/tools/draw_icon.py <candidate> <out.png> [size]
 
 Each candidate is drawn at 8x the size and scaled down, so edges are smooth.
@@ -87,7 +88,7 @@ def draw_c(d, s):
 
 DRAW = {"a": draw_a, "b": draw_b, "b_small": draw_b_small, "c": draw_c}
 
-# The chosen icon (owner, 18 December 2026): B, with the simpler drawing below 32 px.
+# The icon chosen on 18 December 2026: B, with the simpler drawing below 32 px.
 CHOSEN = "b"
 SMALL_BELOW = 32
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
@@ -102,12 +103,6 @@ def render(candidate, size):
 
 def chosen(size):
     return render(CHOSEN + "_small" if size < SMALL_BELOW and CHOSEN + "_small" in DRAW else CHOSEN, size)
-
-
-def write_ico(path):
-    """One drawing per size (not one image scaled), so the small sizes stay sharp."""
-    imgs = [chosen(sz) for sz in ICO_SIZES]
-    imgs[-1].save(path, format="ICO", sizes=[(sz, sz) for sz in ICO_SIZES], append_images=imgs[:-1])
 
 
 def sheet(ico_path, out):
@@ -139,11 +134,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "--sheet":
         # python3 docs/tools/draw_icon.py --sheet <ico> <png>: every size at real pixels, light and dark
         sheet(sys.argv[2], sys.argv[3])
-    elif sys.argv[1] == "--chosen":
-        # python3 docs/tools/draw_icon.py --chosen <dir>: couch_bonbon.ico and couch_bonbon.png (256 px)
-        out = sys.argv[2]
-        write_ico(f"{out}/couch_bonbon.ico")
-        chosen(256).save(f"{out}/couch_bonbon.png")
     else:
         cand, out = sys.argv[1], sys.argv[2]
         size = int(sys.argv[3]) if len(sys.argv) > 3 else 256

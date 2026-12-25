@@ -26,7 +26,7 @@ fn assets() -> Vec<&'static str> {
 struct ArenaHandle(Handle<ArenaLayout>);
 
 fn main() {
-    let mut app = couch_app(CouchAppConfig::new("Bonbon Rover", "bonbon_rover").with_assets(&assets()));
+    let mut app = couch_app(CouchAppConfig::new("Bonbon Rover", "bonbon_rover").with_assets(&assets()).with_splash());
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
     app.init_asset::<ArenaLayout>()
         .register_asset_loader(ArenaLoader)

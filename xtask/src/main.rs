@@ -579,7 +579,8 @@ fn smoke(args: &[String]) -> Result<()> {
 
     let shot = home.join("smoke.png");
     let mut cmd = clean_command(&exe, &home, &cwd);
-    cmd.env("COUCH_WINDOWED", "1").env("COUCH_AUTOSHOT", &shot);
+    // The screenshot should show the game, not its opening.
+    cmd.env("COUCH_WINDOWED", "1").env("COUCH_NO_SPLASH", "1").env("COUCH_AUTOSHOT", &shot);
     let started = Instant::now();
     let mut child = cmd.spawn().map_err(|e| format!("could not start {}: {e}", exe.display()))?;
     let status = loop {

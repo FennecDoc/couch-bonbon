@@ -296,3 +296,14 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   models and textures built in Blender. Before this, only the first two were allowed.
 - Why: games with modelled, animated characters need art that can't be drawn in code.
 - Unchanged: no trademarked console art, fonts are OFL, and art taken from elsewhere must be CC0.
+
+## D-043 — The logo, and "A Bonbon Game" (2026-12-25)
+- The owner chose a new logo, **The Lean**: a pink sweet leaning on the arm of an amber sofa, and a mint one leaning on it
+  (two people playing together). It replaces the D-041 icon on the launcher, its window, the Start menu, the installer and
+  `.couch` files. At 32 px and below the icon is a close-up of the two sweets.
+- Games can open with a shared splash, **"A Bonbon Game"**: the two sweets flop onto the sofa, "Bon", "bon". It is off
+  unless a game calls `with_splash()`. Bonbon Rover has it as the example. The launcher itself doesn't show it.
+- It is drawn live from 4K artwork rather than played as a video: it stays sharp on any TV, takes about 240 KB, and the
+  comfort filters and the volume setting apply. Any button skips it.
+- The lettering is Bagel Fat One (OFL 1.1), shipped only as pictures. All sounds are our own, made in code.
+- The logo and the name have not been checked against existing brands. Do that before a public release.

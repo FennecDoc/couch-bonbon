@@ -14,6 +14,7 @@
 //!   ([`comfort_pass`]) and cooperative comfort flags in [`Comfort`];
 //! - the pause/comfort menu on the Pause button ([`menu`]);
 //! - a TV UI kit with focus ring and navigation ([`ui`]);
+//! - the "A Bonbon Game" opening, for games that ask for it ([`splash`]);
 //! - diagnostics overlay (hold Select) and a session log ([`diagnostics`]).
 
 use bevy::{app::PluginGroupBuilder, post_process::bloom::Bloom, prelude::*};
@@ -37,6 +38,7 @@ pub mod saves;
 mod script;
 pub mod self_check;
 pub mod settings;
+pub mod splash;
 pub mod ui;
 
 pub use couch_contract;
@@ -55,6 +57,7 @@ pub mod prelude {
     pub use crate::package::PackageContext;
     pub use crate::saves::{Loaded, SaveStore};
     pub use crate::settings::{Comfort, CouchSession, ReloadComfort};
+    pub use crate::splash::splash_over;
     pub use crate::ui::{
         Activate, Adjust, Adjustable, CouchFonts, DefaultFocus, FocusOrder, Focusable, ModalScope, theme,
     };
@@ -72,6 +75,8 @@ pub struct CouchAppConfig {
     /// Ask for the power-saving GPU (the launcher, Phase 7). Games keep the default
     /// (high performance), so a laptop's graphics card still runs games.
     pub low_power_gpu: bool,
+    /// Open with the "A Bonbon Game" splash ([`splash`]).
+    pub splash: bool,
 }
 
 impl CouchAppConfig {
@@ -81,12 +86,19 @@ impl CouchAppConfig {
             save_namespace: save_namespace.into(),
             required_assets: Vec::new(),
             low_power_gpu: false,
+            splash: false,
         }
     }
 
     /// Ask for the power-saving GPU on laptops with two (`WGPU_POWER_PREF` still wins).
     pub fn with_low_power_gpu(mut self) -> Self {
         self.low_power_gpu = true;
+        self
+    }
+
+    /// Open with the "A Bonbon Game" splash (D-043). The game loads underneath it.
+    pub fn with_splash(mut self) -> Self {
+        self.splash = true;
         self
     }
 
@@ -161,6 +173,9 @@ pub fn couch_app(config: CouchAppConfig) -> App {
         .insert_resource(boot.session)
         .insert_resource(Comfort { settings: boot.comfort });
     app.add_plugins(CouchCorePlugin { title: config.title });
+    if config.splash && std::env::var_os("COUCH_NO_SPLASH").is_none() {
+        app.add_plugins(splash::SplashPlugin);
+    }
     if crash {
         app.add_systems(Update, crash_after_first_frames);
     }
