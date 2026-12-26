@@ -51,7 +51,7 @@ for name in parts:
         continue
     (ax, ay), (w, h), box = spots[name], pics[name].size, parts[name]["box"]
     rows.append(
-        f"pub const {name.upper()}: Part = Part {{\n"
+        f"pub static {name.upper()}: Part = Part {{\n"
         f"    at: [{ax}.0, {ay}.0, {w}.0, {h}.0],\n"
         f"    rect: [{', '.join(str(round(float(v), 3)) for v in box)}],\n}};\n"
     )

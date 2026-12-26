@@ -9,27 +9,27 @@ pub struct Part {
 
 pub const SIZE: [f32; 2] = [2048.0, 1664.0];
 
-pub const BODY: Part = Part { at: [1552.0, 16.0, 466.0, 375.0], rect: [-82.0, -66.0, 164.085, 132.042] };
+pub static BODY: Part = Part { at: [1552.0, 16.0, 466.0, 375.0], rect: [-82.0, -66.0, 164.085, 132.042] };
 
-pub const FAN: Part = Part { at: [16.0, 919.0, 256.0, 319.0], rect: [60.0, -56.0, 90.141, 112.324] };
+pub static FAN: Part = Part { at: [16.0, 919.0, 256.0, 319.0], rect: [60.0, -56.0, 90.141, 112.324] };
 
-pub const SHADOW: Part = Part { at: [1192.0, 1464.0, 300.0, 152.0], rect: [-150.0, -76.0, 300.0, 152.0] };
+pub static SHADOW: Part = Part { at: [1192.0, 1464.0, 300.0, 152.0], rect: [-150.0, -76.0, 300.0, 152.0] };
 
-pub const BACK: Part = Part { at: [16.0, 16.0, 1182.0, 887.0], rect: [-208.0, -136.0, 416.197, 312.324] };
+pub static BACK: Part = Part { at: [16.0, 16.0, 1182.0, 887.0], rect: [-208.0, -136.0, 416.197, 312.324] };
 
-pub const BASE: Part = Part { at: [16.0, 1464.0, 1159.0, 177.0], rect: [-204.0, 92.0, 408.099, 62.324] };
+pub static BASE: Part = Part { at: [16.0, 1464.0, 1159.0, 177.0], rect: [-204.0, 92.0, 408.099, 62.324] };
 
-pub const SEAT: Part = Part { at: [16.0, 1254.0, 1148.0, 194.0], rect: [-202.0, 44.0, 404.225, 68.31] };
+pub static SEAT: Part = Part { at: [16.0, 1254.0, 1148.0, 194.0], rect: [-202.0, 44.0, 404.225, 68.31] };
 
-pub const ARM: Part = Part { at: [1216.0, 16.0, 319.0, 568.0], rect: [170.0, -46.0, 112.324, 200.0] };
+pub static ARM: Part = Part { at: [1216.0, 16.0, 319.0, 568.0], rect: [170.0, -46.0, 112.324, 200.0] };
 
-pub const WORD_A: Part = Part { at: [288.0, 919.0, 191.0, 288.0], rect: [-47.704, -112.0, 95.5, 144.0] };
+pub static WORD_A: Part = Part { at: [288.0, 919.0, 191.0, 288.0], rect: [-47.704, -112.0, 95.5, 144.0] };
 
-pub const WORD_BON1: Part = Part { at: [496.0, 919.0, 424.0, 288.0], rect: [-105.944, -112.0, 212.0, 144.0] };
+pub static WORD_BON1: Part = Part { at: [496.0, 919.0, 424.0, 288.0], rect: [-105.944, -112.0, 212.0, 144.0] };
 
-pub const WORD_BON2: Part = Part { at: [936.0, 919.0, 407.0, 288.0], rect: [-101.744, -112.0, 203.5, 144.0] };
+pub static WORD_BON2: Part = Part { at: [936.0, 919.0, 407.0, 288.0], rect: [-101.744, -112.0, 203.5, 144.0] };
 
-pub const WORD_GAME: Part = Part { at: [1360.0, 919.0, 612.0, 288.0], rect: [-152.928, -112.0, 306.0, 144.0] };
+pub static WORD_GAME: Part = Part { at: [1360.0, 919.0, 612.0, 288.0], rect: [-152.928, -112.0, 306.0, 144.0] };
 
 /// How wide A, Bon, bon, Game and a space are, in 1080p pixels.
 pub const ADVANCE: [f32; 5] = [79.408, 195.888, 187.488, 289.856, 20.16];
