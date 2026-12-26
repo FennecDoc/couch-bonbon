@@ -32,6 +32,11 @@ const DENT_CENTRE: f32 = 46.0;
 /// The mark on the 1920 × 1080 stage.
 const STAGE_AT: Vec2 = Vec2::new(960.0, 455.0);
 const STAGE_SCALE: f32 = 1.42;
+/// Where a sweet's shadow falls, and how dark it is, as in the drawing.
+const SHADOW_AT: Vec2 = Vec2::new(9.0, 13.0);
+const SHADOW: f32 = 0.5;
+/// The glint crosses the finished logo.
+const GLINT: [f32; 2] = [2.62, 3.34];
 const WORDS_AT: Vec2 = Vec2::new(960.0, 890.0);
 /// Points along the cushion's top edge, from x = -200 to 200.
 pub const DENT_POINTS: usize = 64;
@@ -42,9 +47,20 @@ pub enum Kind {
     Picture,
     /// The cushion: its top edge follows [`Frame::dent`].
     Cushion,
-    /// A sweet's body, lit from the top left however far it has turned (radians).
-    Pink(f32),
-    Mint(f32),
+    /// A sweet's body in foil: the studio's lights stay put however far it has turned
+    /// (radians), so they slide over it as it tumbles.
+    Body {
+        turn: f32,
+        mint: bool,
+    },
+    /// A pleated wrapper end, which is the same part mirrored on the left.
+    End {
+        turn: f32,
+        mint: bool,
+        left: bool,
+    },
+    /// A soft shadow, on the sofa and on the sweet behind only.
+    Shadow,
 }
 
 pub struct Layer {
@@ -60,6 +76,8 @@ pub struct Frame {
     pub light: f32,
     /// How far down the cushion's top edge is, along its width.
     pub dent: [f32; DENT_POINTS],
+    /// A bar of light that crosses the foil once: how far along it is, and how strong.
+    pub glint: (f32, f32),
     /// Back to front.
     pub layers: Vec<Layer>,
 }
@@ -160,23 +178,25 @@ struct Sweet {
     tail: f32,
 }
 
-fn add_sweet(layers: &mut Vec<Layer>, base: Affine2, s: &Sweet, fan: &'static Part, kind: fn(f32) -> Kind) {
+fn add_sweet(layers: &mut Vec<Layer>, base: Affine2, s: &Sweet, mint: bool) {
     let foot = s.at + Vec2::Y * half_height(s.degrees, s.size);
     let turn = s.degrees.to_radians();
     let place = base
         * scale_about(foot, Vec2::new(1.0 + s.squash, 1.0 - s.squash))
         * Affine2::from_scale_angle_translation(Vec2::splat(s.size), turn, s.at);
     let open = Vec2::new(1.0, 1.0 + s.flutter);
+    let shadow = Affine2::from_translation(base.transform_vector2(SHADOW_AT)) * place;
+    layers.push(Layer { part: &atlas::SHADOW, place: shadow, opacity: SHADOW, kind: Kind::Shadow });
     let mut add = |part: &'static Part, local: Affine2, kind| {
         layers.push(Layer { part, place: place * local, opacity: 1.0, kind })
     };
     if s.tail > 0.01 {
         let tuck = scale_about(Vec2::new(-60.0, 0.0), Vec2::splat(s.tail));
-        add(fan, tuck * Affine2::from_scale(Vec2::new(-1.0, 1.0) * open), Kind::Picture);
+        let left = tuck * Affine2::from_scale(Vec2::new(-1.0, 1.0) * open);
+        add(&atlas::FAN, left, Kind::End { turn, mint, left: true });
     }
-    add(fan, Affine2::from_scale(open), Kind::Picture);
-    add(&atlas::BODY, Affine2::IDENTITY, kind(turn));
-    add(&atlas::SHINE, Affine2::from_angle(-turn), Kind::Picture);
+    add(&atlas::FAN, Affine2::from_scale(open), Kind::End { turn, mint, left: false });
+    add(&atlas::BODY, Affine2::IDENTITY, Kind::Body { turn, mint });
 }
 
 /// The whole picture, `t` seconds in.
@@ -242,7 +262,7 @@ pub fn frame(t: f32) -> Frame {
             flutter: 0.5 * pink.flutter.abs() + 0.3 * nudge.abs(),
             tail: 1.0 - smooth(PINK[3] - 0.08, PINK[3] + 0.08, t),
         };
-        add_sweet(&mut layers, sofa, &s, &atlas::FAN_PINK, Kind::Pink);
+        add_sweet(&mut layers, sofa, &s, false);
     }
     if t > MINT[0] {
         let s = Sweet {
@@ -253,7 +273,7 @@ pub fn frame(t: f32) -> Frame {
             flutter: 0.5 * mint.flutter.abs() + 0.25 * (-6.0 * touch.max(0.0)).exp() * tip,
             tail: 1.0,
         };
-        add_sweet(&mut layers, sofa, &s, &atlas::FAN_MINT, Kind::Mint);
+        add_sweet(&mut layers, sofa, &s, true);
     }
     layers.push(picture(&atlas::BASE, sofa, 1.0));
     layers.push(Layer { part: &atlas::SEAT, place: sofa, opacity: 1.0, kind: Kind::Cushion });
@@ -291,6 +311,10 @@ pub fn frame(t: f32) -> Frame {
     Frame {
         light: smooth(0.0, 0.35, t) * (1.0 - smooth(FADE.0, FADE.1, t)),
         dent: dent_curve(from_pink + from_mint, centre),
+        glint: {
+            let u = ((t - GLINT[0]) / (GLINT[1] - GLINT[0])).clamp(0.0, 1.0);
+            (mix(800.0, 1330.0, u), 0.9 * (std::f32::consts::PI * u).sin().max(0.0))
+        },
         layers,
     }
 }
@@ -327,8 +351,13 @@ mod tests {
             assert!((scale.x - rest[3] * STAGE_SCALE).abs() < 0.01);
         }
         // pink's lower wrapper end is tucked away; mint shows both
-        assert_eq!(find(&f, &atlas::FAN_PINK).len(), 1);
-        assert_eq!(find(&f, &atlas::FAN_MINT).len(), 2);
+        let ends = |of_mint: bool| {
+            let is = |l: &&&Layer| matches!(l.kind, Kind::End { mint, .. } if mint == of_mint);
+            find(&f, &atlas::FAN).iter().filter(is).count()
+        };
+        assert_eq!((ends(false), ends(true)), (1, 2));
+        // the glint has passed
+        assert!(f.glint.1 < 1e-3);
         let deepest = f.dent.iter().cloned().fold(0.0, f32::max);
         assert!((deepest - DENT_REST).abs() < 0.2, "{deepest}");
         for word in [&atlas::WORD_A, &atlas::WORD_BON1, &atlas::WORD_BON2, &atlas::WORD_GAME] {

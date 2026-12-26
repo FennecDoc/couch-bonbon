@@ -1,6 +1,7 @@
 // The Couch Bonbon mark ("The Lean", chosen by the owner on 25 December 2026), as SVG.
 // This file is the drawing: build.js turns it into the logo files, the icons and the
-// "A Bonbon Game" splash artwork. Units: the sofa is about 556 wide, centred on x = 0,
+// "A Bonbon Game" splash artwork. The logo has foil sweets on a satin sofa (foil.py, chosen
+// 26 December 2026); the `flat` drawing is for icons of 64 px and below. Units: the sofa is about 556 wide, centred on x = 0,
 // with the floor at y = 172 and y pointing down.
 const C={navy:'#181B26',edge:'#333B52',a1:'#FFD06E',a2:'#F7AE3C',a3:'#E08F22',a4:'#B8691A',p1:'#FF86A6',p2:'#EE5F85',p3:'#C93B66',cream:'#FFF5E3',wood:'#7A4322'};
 const M={p1:'#8CEBD6',p2:'#3FC3AC',p3:'#218F80'};
@@ -10,7 +11,11 @@ const defs=`<defs>
 <linearGradient id="gArm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.a1}"/><stop offset=".45" stop-color="${C.a2}"/><stop offset="1" stop-color="${C.a3}"/></linearGradient>
 <radialGradient id="gSweet" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="${C.p1}"/><stop offset=".55" stop-color="${C.p2}"/><stop offset="1" stop-color="${C.p3}"/></radialGradient>
 <linearGradient id="gFan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.p1}"/><stop offset="1" stop-color="${C.p3}"/></linearGradient>
-<radialGradient id="mSweet" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="${M.p1}"/><stop offset=".55" stop-color="${M.p2}"/><stop offset="1" stop-color="${M.p3}"/></radialGradient><linearGradient id="mFan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.p1}"/><stop offset="1" stop-color="${M.p3}"/></linearGradient></defs>`;
+<radialGradient id="mSweet" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="${M.p1}"/><stop offset=".55" stop-color="${M.p2}"/><stop offset="1" stop-color="${M.p3}"/></radialGradient><linearGradient id="mFan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.p1}"/><stop offset="1" stop-color="${M.p3}"/></linearGradient>
+<filter id="soft5" filterUnits="userSpaceOnUse" x="-300" y="-160" width="600" height="360"><feGaussianBlur stdDeviation="4.5"/></filter><filter id="soft2" filterUnits="userSpaceOnUse" x="-300" y="-160" width="600" height="360"><feGaussianBlur stdDeviation="1.3"/></filter>
+<radialGradient id="cu"><stop offset="0" stop-color="#FFE3A0" stop-opacity=".42"/><stop offset="1" stop-color="#FFE3A0" stop-opacity="0"/></radialGradient>
+<linearGradient id="ar" x1="0" x2="1"><stop offset="0" stop-color="#8A4310" stop-opacity=".34"/><stop offset=".28" stop-color="#8A4310" stop-opacity="0"/><stop offset=".72" stop-color="#8A4310" stop-opacity="0"/><stop offset="1" stop-color="#8A4310" stop-opacity=".30"/></linearGradient>
+<linearGradient id="low" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#8A4310" stop-opacity="0"/><stop offset="1" stop-color="#8A4310" stop-opacity=".38"/></linearGradient></defs>`;
 function body(){return 'M-78,0 C-78,-46 -44,-62 0,-62 C44,-62 78,-46 78,0 C78,46 44,62 0,62 C-44,62 -78,46 -78,0Z'}
 function fan(side,flare,simple){ // twisted wrapper end
   const f=1+flare; const y=50*f, X=132+flare*6;
@@ -45,5 +50,28 @@ function mark({simple=false}={}){
   const g=simple?1.2:1,P=simple?[104,-26,-52,.94]:POSE.pink,Q=simple?[-44,-8,-24,.86]:POSE.mint;
   const q=(a,o)=>lit({x:a[0],y:a[1],rot:a[2],k:a[3]*g,simple,...o});
   return sofaBack({dent:12,simple})+q(P,{low:false,name:'p'})+mint(q(Q,{name:'m'}))+sofaFront({dent:14,cx:46,simple})}
+// --- the logo: foil on satin
+// The sofa's hard strokes turned into soft light.
+function soften(s){
+  return s.replace(/<path ([^>]*?)stroke="(#FFD06E|#FFF5E3)"([^>]*?)\/>/g,m=>`<g filter="url(#soft5)">${m.replace(/stroke-width="(\d+)"/,(q,n)=>`stroke-width="${n*1.9}"`)}</g>`)
+    .replace(/<path ([^>]*?)stroke="#B8691A"([^>]*?)\/>/g,m=>`<g filter="url(#soft2)">${m}</g>`)}
+const BACK='M-204,120 V-62 C-204,-112 -176,-128 -132,-129 Q-66,-133 -4,-124.5 L4,-124.5 Q66,-133 132,-129 C176,-128 204,-112 204,-62 V120Z';
+const ARM='M178,150 V12 C178,-26 200,-42 228,-42 C258,-42 278,-24 278,10 V124 Q278,150 252,150Z';
+const armLight=`<path d="${ARM}" fill="url(#ar)"/><path d="${ARM}" fill="url(#low)" opacity=".6"/>`;
+function satinBack(){return soften(sofaBack({dent:12}))+`<clipPath id="bk"><path d="${BACK}"/></clipPath><g clip-path="url(#bk)"><path d="${BACK}" fill="url(#low)"/><ellipse cx="-102" cy="-58" rx="98" ry="84" fill="url(#cu)"/><ellipse cx="102" cy="-58" rx="98" ry="84" fill="url(#cu)"/></g>`}
+// The front in the pieces the splash moves: base, cushion, one arm (the right one).
+function satinFront(o){const l=sofaFront(o).split('\n').map(s=>s.trim()),arm=l[4].slice(l[4].lastIndexOf('<g transform="scale(1,1)'));
+  return {base:l[0]+soften(l[1]),seat:l[2]+soften(l[3]),arm:soften(arm)+armLight}}
+// `foil` has foil.py's pictures as addresses: {pink, mint, shadow}.
+function logo(foil){
+  const at=p=>`translate(${p[0]},${p[1]}) rotate(${p[2]}) scale(${p[3]})`,P=POSE.pink,Q=POSE.mint;
+  const sweet=(n,p)=>`<image href="${foil[n]}" x="-152" y="-78" width="304" height="156" transform="${at(p)}"/>`;
+  // A shadow falls down and to the right, on the sofa and on the sweet behind, not past them.
+  const shadow=(p,clip)=>`<g clip-path="url(#${clip})"><image href="${foil.shadow}" x="-150" y="-76" width="300" height="152" opacity=".5" transform="translate(${SHADOW[0]},${SHADOW[1]}) ${at(p)}"/></g>`;
+  const solid=fan(1,0,true).replace('<g transform="scale(1,1)">','').replace('</g>','').replace('<path','<path transform="'+at(P)+'"');
+  const f=satinFront({dent:14,cx:46});
+  return `<clipPath id="onBack"><path d="${BACK}"/></clipPath><clipPath id="onBoth"><path d="${BACK}"/><path d="${body()}" transform="${at(P)}"/>${solid}</clipPath>`
+    +satinBack()+shadow(P,'onBack')+sweet('pink',P)+shadow(Q,'onBoth')+sweet('mint',Q)+f.base+f.seat+`<g transform="scale(-1,1)">${f.arm}</g>`+f.arm}
+const SHADOW=[9,13];
 // 32 px and below: only the two sweets and the arm, close up.
 function markTiny(){return sofaBack({dent:12,simple:true})+lit({x:98,y:-34,rot:-56,k:1.12,simple:true,low:false,name:'tp'})+mint(lit({x:-14,y:0,rot:-24,k:1.02,simple:true,name:'tm'}))+sofaFront({dent:14,cx:46,simple:true})}

@@ -307,3 +307,11 @@ Decisions that refine or override `docs/SPEC.md`. Newest at the bottom. Each ent
   comfort filters and the volume setting apply. Any button skips it.
 - The lettering is Bagel Fat One (OFL 1.1), shipped only as pictures. All sounds are our own, made in code.
 - The logo and the name have not been checked against existing brands. Do that before a public release.
+
+## D-044 — Foil sweets in the logo (2026-12-26)
+- The owner asked for a realistic, premium shine and chose, from three versions, **foil wrappers with silver stripes** on a
+  softer, satin sofa. The shapes and poses of The Lean (D-043) are unchanged.
+- The foil is worked out by our own code (`docs/brand/source/foil.py`): creases and pleats that reflect a small photo studio.
+- The splash lights the same foil live, so the lights slide over the sweets as they land, and one glint crosses the finished
+  logo. The artwork grows from about 240 to 650 KB.
+- Icons of 64 px and below keep the flat drawing, because the foil gets busy there.

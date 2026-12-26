@@ -23,7 +23,8 @@ imgs[-1].save(icon / "couch_bonbon.ico", format="ICO", sizes=[(n, n) for n in si
 imgs[-1].save(icon / "couch_bonbon.png", optimize=True)
 Image.open(work / "icon-1024.png").save(root / "docs/brand/couch-bonbon-icon-1024.png", optimize=True)
 
-# --- splash atlas: simple shelves, tallest first; 16 px apart for the smaller mip levels
+# --- splash atlas: simple shelves, tallest first; 16 px apart for the smaller mip levels.
+# The sweets' parts, from foil.py, are a relief that the splash's shader lights.
 parts = json.loads((work / "parts.json").read_text())
 pics = {n: Image.open(work / f"part-{n}.png").convert("RGBA") for n in parts if parts[n].get("box")}
 WIDTH, GAP = 2048, 16

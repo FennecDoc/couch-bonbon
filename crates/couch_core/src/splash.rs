@@ -298,7 +298,7 @@ fn uniform(frame: &Frame, size: Vec2, light: f32, cover: f32) -> SplashUniform {
     let scale = (size.x / 1920.0).min(size.y / 1080.0);
     let mut u = SplashUniform {
         screen: Vec4::new(size.x, size.y, scale, frame.layers.len().min(MAX_LAYERS) as f32),
-        fade: Vec4::new(frame.light * light, cover, 0.0, 0.0),
+        fade: Vec4::new(frame.light * light, cover, frame.glint.0, frame.glint.1),
         ..default()
     };
     for (i, d) in frame.dent.iter().enumerate() {
@@ -307,11 +307,12 @@ fn uniform(frame: &Frame, size: Vec2, light: f32, cover: f32) -> SplashUniform {
     for (slot, layer) in u.layers.iter_mut().zip(&frame.layers) {
         let back = layer.place.inverse();
         let (m, t) = (back.matrix2, back.translation);
-        let (kind, turn) = match layer.kind {
-            Kind::Picture => (0.0, 0.0),
-            Kind::Cushion => (1.0, 0.0),
-            Kind::Pink(a) => (2.0, a),
-            Kind::Mint(a) => (3.0, a),
+        let (kind, turn, mint) = match layer.kind {
+            Kind::Picture => (0.0, 0.0, false),
+            Kind::Cushion => (1.0, 0.0, false),
+            Kind::Body { turn, mint } => (2.0, turn, mint),
+            Kind::End { turn, mint, left } => (if left { 4.0 } else { 3.0 }, turn, mint),
+            Kind::Shadow => (5.0, 0.0, false),
         };
         let [ax, ay, aw, ah] = layer.part.at;
         // Atlas pixels per screen pixel picks the mip level.
@@ -322,7 +323,7 @@ fn uniform(frame: &Frame, size: Vec2, light: f32, cover: f32) -> SplashUniform {
             t: Vec4::new(t.x, t.y, layer.opacity, kind),
             rect: Vec4::from_array(layer.part.rect),
             uv: Vec4::new(ax / atlas::SIZE[0], ay / atlas::SIZE[1], aw / atlas::SIZE[0], ah / atlas::SIZE[1]),
-            extra: Vec4::new(level, turn.cos(), turn.sin(), 0.7 / unit.max(1e-3)),
+            extra: Vec4::new(level, turn.cos(), turn.sin(), f32::from(mint)),
         };
     }
     u
